@@ -69,6 +69,9 @@ struct RefreshScheduler {
         lastRefreshAt.map { now.timeIntervalSince($0) >= popoverRefreshAge } ?? true
     }
 
+    /// The later of the two, so a clock set back while a scan runs still leaves `now < lastScanAt` for the next tick.
+    static func scanStamp(startedAt: Date, endedAt: Date) -> Date { max(startedAt, endedAt) }
+
     /// A clock set back makes a scan due at once: OpenCodeHistoryScanner only notices while its checkpoint is still ahead.
     static func shouldScan(lastScanAt: Date?, now: Date) -> Bool {
         lastScanAt.map { now < $0 || now.timeIntervalSince($0) >= scanInterval } ?? true

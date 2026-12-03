@@ -118,4 +118,11 @@ struct RefreshSchedulerTests {
     @Test func aClockSetBackMakesAScanDueAtOnce() {
         #expect(RefreshScheduler.shouldScan(lastScanAt: t0.addingTimeInterval(600), now: t0))
     }
+
+    /// A clock set back while a scan runs must still make the next tick scan, so the scan is stamped with its start.
+    @Test func aScanIsStampedWithTheLaterOfItsStartAndEnd() {
+        #expect(RefreshScheduler.scanStamp(startedAt: t0, endedAt: t0.addingTimeInterval(-120)) == t0)
+        #expect(RefreshScheduler.scanStamp(startedAt: t0, endedAt: t0.addingTimeInterval(2)) == t0.addingTimeInterval(2))
+        #expect(RefreshScheduler.shouldScan(lastScanAt: RefreshScheduler.scanStamp(startedAt: t0, endedAt: t0.addingTimeInterval(-120)), now: t0.addingTimeInterval(-90)))
+    }
 }
