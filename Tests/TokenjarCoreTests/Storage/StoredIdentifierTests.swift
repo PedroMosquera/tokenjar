@@ -49,8 +49,8 @@ struct StoredIdentifierTests {
 
         let storedPaths = try rawColumn(url, "SELECT path FROM scan_state")
         let storedKeys = try rawColumn(url, "SELECT dedupe_key FROM usage_events")
-        // Two Claude transcripts, one rollout, one opencode table; five Claude responses, three Codex deltas, one opencode message.
-        #expect(storedPaths.count == 4)
+        // Two Claude transcripts, one rollout, one opencode table and its fingerprint; five Claude responses, three Codex deltas, one opencode message.
+        #expect(storedPaths.count == 5)
         #expect(storedKeys.count == 9)
         #expect(storedPaths.allSatisfy(isDigest), "\(storedPaths)")
         #expect(storedKeys.allSatisfy(isDigest), "\(storedKeys)")
@@ -61,7 +61,7 @@ struct StoredIdentifierTests {
         #expect(bytes.range(of: Data(home.path.utf8)) == nil, "the home folder path is stored")
         #expect(bytes.range(of: Data("SESSION_A".utf8)) == nil, "a raw session id is stored")
         // Digest keys still resume each scan where it stopped.
-        #expect(try scanAll() == 1, "only opencode re-reads the row on its checkpoint boundary")
+        #expect(try scanAll() == 0, "no source changed, so nothing is read again")
     }
 
     @Test func migrationRewritesIdentifiersAnEarlierBuildStoredRaw() throws {

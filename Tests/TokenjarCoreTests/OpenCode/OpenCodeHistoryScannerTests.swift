@@ -195,6 +195,76 @@ struct OpenCodeHistoryScannerTests {
         #expect(result.checkpoints == ["other": "x"])
     }
 
+    /// A database where no row is ours must not be rescanned from the start every time: every scan parses each row's
+    /// JSON, and opencode keeps user messages of 100 MB and more.
+    @Test func checkpointMovesPastRowsNoScannedProviderWrote() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.createV2Tables()
+        try db.insertV1(id: "msg_copilot", provider: "github-copilot", created: t0)
+        try db.insertV1(id: "msg_user", role: "user", provider: "opencode-go", created: t0 + 1_000)
+        try db.insertV2(id: "msg_v2_copilot", provider: "github-copilot", created: t0 + 50, seq: 1)
+        try db.insertV2(id: "msg_v2_user", type: "user", provider: "opencode-go", created: t0 + 60, seq: 2)
+
+        let first = try scan(dir)
+        #expect(first.events.isEmpty)
+        let margin = OpenCodeHistoryScanner.commitOrderMarginMilliseconds
+        #expect(first.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 1_000 - margin)")
+        #expect(first.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 60 - margin)")
+
+        try db.insertV1(id: "msg_go", provider: "opencode-go", created: t0 + 2_000)
+        try db.insertV2(id: "msg_v2_go", session: "ses_2", provider: "opencode-go", created: t0 + 3_000, seq: 3)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go", "opencode:msg_v2_go"])
+    }
+
+    /// Two opencode processes share the database: another provider's newer row can commit before ours, which was
+    /// stamped a moment earlier.
+    @Test func ourRowCommittedJustAfterAnotherProvidersNewerRowIsRead() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_copilot", provider: "github-copilot", created: t0 + 10_000)
+        let first = try scan(dir)
+
+        try db.insertV1(id: "msg_go_late", provider: "opencode-go", created: t0 + 9_000)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go_late"])
+    }
+
+    /// The database is not opened at all while neither it nor its -wal has changed since the last scan.
+    @Test func unchangedDatabaseIsNotReopened() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_1", provider: "opencode-go", created: t0)
+        db.close()
+        let first = try scan(dir)
+        #expect(first.events.map(\.dedupeKey) == ["opencode:msg_1"])
+
+        // chmod leaves size and modification time alone, so only a scan that opens the file notices.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: database(dir).path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: database(dir).path) }
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.isEmpty)
+        #expect(second.checkpoints == first.checkpoints)
+    }
+
+    /// While opencode runs, new rows sit in the -wal and the main file does not change.
+    @Test func aWriteThatOnlyReachesTheWALIsSeen() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir), wal: true)
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_1", provider: "opencode-go", created: t0)
+        let first = try scan(dir)
+        #expect(first.events.map(\.dedupeKey) == ["opencode:msg_1"])
+
+        try db.insertV1(id: "msg_2", provider: "opencode-go", created: t0 + 1_000)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey).contains("opencode:msg_2"))
+    }
+
     /// opencode not running: WAL database, no -wal or -shm, and a directory we cannot write to.
     @Test func opensAQuiescentWALDatabaseInAReadOnlyDirectory() throws {
         let dir = TemporaryDirectory()

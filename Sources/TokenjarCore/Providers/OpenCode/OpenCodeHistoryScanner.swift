@@ -27,12 +27,15 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         sha256Hex(databaseFile(for: account, paths: paths).standardizedFileURL.path)
     }
 
-    /// Checkpoints: the largest `time_updated` seen per table, keyed by `sha256Hex("<database path>#<table>")`. opencode
-    /// rewrites a message row when cost and tokens land on completion, so `time_updated` is what moves.
+    /// Checkpoints: the newest `time_updated` per table, whether or not the row was ours, keyed by
+    /// `sha256Hex("<database path>#<table>")`, plus a fingerprint of the files under `"<database path>#fingerprint"`.
+    /// opencode rewrites a message row when cost and tokens land on completion, so `time_updated` is what moves.
     /// A missing database is not an error: opencode may not be used on this Mac.
     public func scan(_ account: AccountConfig, checkpoints: ScanCheckpoints, paths: AppPaths) throws -> ScanResult {
         let database = databaseFile(for: account, paths: paths)
-        guard FileManager.default.fileExists(atPath: database.path) else { return ScanResult(events: [], checkpoints: checkpoints) }
+        guard let fingerprint = Self.fingerprint(of: database) else { return ScanResult(events: [], checkpoints: checkpoints) }
+        let fingerprintKey = sha256Hex(database.path + "#fingerprint")
+        guard checkpoints[fingerprintKey] != fingerprint else { return ScanResult(events: [], checkpoints: checkpoints) }
         let db = try ReadOnlySQLite(url: database)
         let tables = try Table.allCases.filter { try db.tableExists($0.rawValue) }
 
@@ -41,14 +44,37 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         for table in tables {
             let key = sha256Hex(database.path + "#" + table.rawValue)
             let since = checkpoints[key].flatMap { Int64($0) } ?? 0
-            var latest = since
+            // Read before the rows: a row written in between has a later time_updated, so this scan or the next sees it.
+            // The margin covers a row of ours that another opencode process commits after a newer row of someone else's.
+            var latest = max(since, try Self.newestUpdate(in: table, of: db) - Self.commitOrderMarginMilliseconds)
             try readRows(db, table: table, skippingCopiesOfMessageRows: tables.contains(.message), updatedSince: since) { row in
                 latest = max(latest, row.updatedAt)
                 events.append(row.event(accountID: account.id, home: paths.home))
             }
             out[key] = String(latest)
         }
+        out[fingerprintKey] = fingerprint
         return ScanResult(events: events, checkpoints: out)
+    }
+
+    /// Size and modification time of the database and its -wal, taken before the database is opened. Relies on
+    /// nanosecond mtimes (APFS): on a coarser filesystem a write in the same tick as a scan waits for the next write.
+    static func fingerprint(of database: URL) -> String? {
+        func stamp(_ path: String) -> String? {
+            var info = stat()
+            guard stat(path, &info) == 0 else { return nil }
+            return "\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
+        }
+        guard let main = stamp(database.path) else { return nil }
+        return main + "|" + (stamp(database.path + "-wal") ?? "-")
+    }
+
+    static let commitOrderMarginMilliseconds: Int64 = 60_000
+
+    private static func newestUpdate(in table: Table, of db: ReadOnlySQLite) throws -> Int64 {
+        var newest: Int64 = 0
+        try db.query("SELECT max(time_updated) FROM \(table.rawValue)") { newest = $0.int(0) }
+        return newest
     }
 
     /// opencode 1.18 keeps `session_message` next to `message` and new turns may land in either, so both are read.
