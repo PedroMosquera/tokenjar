@@ -44,9 +44,10 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         var out = checkpoints
         for table in tables {
             let key = sha256Hex(database.path + "#" + table.rawValue)
-            let since = checkpoints[key].flatMap { Int64($0) } ?? 0
+            // A checkpoint stored while the clock ran ahead would hide every row written since the clock was fixed.
+            let since = min(checkpoints[key].flatMap { Int64($0) } ?? 0, now - Self.commitOrderMarginMilliseconds)
             // Read before the rows: a row written in between has a later time_updated, so this scan or the next sees it.
-            // Capped at now so a wrong clock cannot hide later rows. The margin covers a row that another opencode
+            // Capped at now so a future-dated row cannot hide later ones. The margin covers a row that another opencode
             // process commits after a newer one; rows inside it are read again, which the store's upsert absorbs.
             let newest = min(try Self.newestUpdate(in: table, of: db), now)
             try readRows(db, table: table, skippingCopiesOfMessageRows: tables.contains(.message), updatedSince: since) { row in
@@ -56,6 +57,19 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         }
         out[fingerprintKey] = fingerprint
         return ScanResult(events: events, checkpoints: out)
+    }
+
+    /// Every row of ours updated at `since` or later, whatever the checkpoints say: for totals over a span, such as a month.
+    func events(_ account: AccountConfig, updatedSince since: Int64, paths: AppPaths) throws -> [UsageEvent] {
+        let db = try ReadOnlySQLite(url: databaseFile(for: account, paths: paths))
+        let tables = try Table.allCases.filter { try db.tableExists($0.rawValue) }
+        var events: [UsageEvent] = []
+        for table in tables {
+            try readRows(db, table: table, skippingCopiesOfMessageRows: tables.contains(.message), updatedSince: since) { row in
+                events.append(row.event(accountID: account.id, home: paths.home))
+            }
+        }
+        return events
     }
 
     /// Size and modification time of the database and its -wal, taken before the database is opened. `database` must
@@ -124,8 +138,7 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
               AND NOT EXISTS (SELECT 1 FROM message v1 WHERE v1.session_id = m.session_id AND v1.time_created = m.time_created)
             """ : ""
         // json_extract on one malformed row fails the whole query. CASE guarantees json_valid runs first; AND does not.
-        // `>=` rather than `>`: a row written later in the same millisecond as the previous scan is not lost.
-        // Re-reading the boundary rows is harmless because the store upserts by dedupeKey.
+        // `>=` reads a row stamped exactly on the checkpoint. Re-reading rows is harmless: the store upserts by dedupeKey.
         let sql = switch table {
         case .message:
             """

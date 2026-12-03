@@ -259,6 +259,35 @@ struct OpenCodeHistoryScannerTests {
         #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go_now"])
     }
 
+    /// A scan while the Mac's clock ran ahead stores a checkpoint in the future; once the clock is right, it must not
+    /// hide the rows written since.
+    @Test func aCheckpointStoredWhileTheClockRanAheadDoesNotHideNewRows() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        try db.insertV1(id: "msg_go_now", provider: "opencode-go", created: now)
+
+        let skewed = [checkpointKey(dir, "message"): "\(now + 365 * 86_400_000)"]
+        #expect(try scan(dir, checkpoints: skewed).events.map(\.dedupeKey) == ["opencode:msg_go_now"])
+    }
+
+    @Test func eventsUpdatedSinceReadOnlyThoseRowsAndIgnoreCheckpoints() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.createV2Tables()
+        try db.insertV1(id: "msg_before", provider: "opencode-go", created: t0 - 1)
+        try db.insertV1(id: "msg_at", provider: "opencode-go", created: t0)
+        try db.insertV1(id: "msg_older_finished_later", provider: "opencode-go", created: t0 - 5_000, updated: t0 + 5)
+        try db.insertV2(id: "msg_v2_before", session: "ses_2", provider: "opencode-go", created: t0 - 1, seq: 1)
+        try db.insertV2(id: "msg_v2_after", session: "ses_2", provider: "opencode-go", created: t0 + 1, seq: 2)
+
+        let events = try OpenCodeHistoryScanner(providerIDs: ["opencode-go"], environment: [:])
+            .events(account(dir), updatedSince: t0, paths: AppPaths(home: dir.url))
+        #expect(Set(events.map(\.dedupeKey)) == ["opencode:msg_at", "opencode:msg_older_finished_later", "opencode:msg_v2_after"])
+    }
+
     /// SQLite writes the -wal next to the file a symlink points at, not next to the symlink.
     @Test func aWALWriteBehindASymlinkedDatabaseIsSeen() throws {
         let dir = TemporaryDirectory()

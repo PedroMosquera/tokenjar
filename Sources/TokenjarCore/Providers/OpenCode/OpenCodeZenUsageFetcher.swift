@@ -22,14 +22,15 @@ public struct OpenCodeZenUsageFetcher: UsageFetcher {
         guard FileManager.default.fileExists(atPath: scanner.databaseFile(for: account, paths: context.paths).path) else {
             throw FetchError.unsupported("OpenCode has not been used on this Mac")
         }
+        let now = context.now()
+        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
         let events: [UsageEvent]
         do {
-            events = try scanner.scan(account, checkpoints: [:], paths: context.paths).events
+            // A row created this month was updated this month too, so older rows need not be parsed.
+            events = try scanner.events(account, updatedSince: Int64(monthStart.timeIntervalSince1970 * 1_000), paths: context.paths)
         } catch {
             throw FetchError.unsupported("Could not read OpenCode's local database")
         }
-        let now = context.now()
-        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
         let spent = events
             .filter { $0.timestamp >= monthStart && $0.timestamp <= now }
             .reduce(0) { $0 + ($1.reportedCostUSD ?? 0) }
