@@ -4,6 +4,7 @@ import Testing
 
 struct OpenCodeHistoryScannerTests {
     let t0: Int64 = 1_791_000_000_000
+    let margin = OpenCodeHistoryScanner.commitOrderMarginMilliseconds
 
     private func account(_ dir: TemporaryDirectory) -> AccountConfig {
         AccountConfig(id: "go", provider: .opencodeGo, label: "Go", profileDir: dir.url.path)
@@ -92,21 +93,21 @@ struct OpenCodeHistoryScannerTests {
         let db = try OpenCodeFixtureDatabase(at: database(dir))
         try db.createV1Tables()
         try db.insertV1(id: "msg_old", provider: "opencode-go", created: t0, updated: t0 + 500)
-        try db.insertV1(id: "msg_a", provider: "opencode-go", cost: "0", created: t0 + 600, updated: t0 + 1_000)
-        try db.insertV1(id: "msg_b", provider: "opencode-go", created: t0 + 1_500, updated: t0 + 2_000)
+        try db.insertV1(id: "msg_a", provider: "opencode-go", cost: "0", created: t0 + 600, updated: t0 + 61_000)
+        try db.insertV1(id: "msg_b", provider: "opencode-go", created: t0 + 101_500, updated: t0 + 102_000)
 
         let first = try scan(dir)
         #expect(first.events.count == 3)
-        #expect(first.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 2_000)")
+        #expect(first.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 102_000 - margin)")
 
-        try db.updateV1(id: "msg_a", cost: "0.5", updated: t0 + 4_000)
-        try db.insertV1(id: "msg_c", provider: "opencode-go", created: t0 + 3_000)
+        try db.updateV1(id: "msg_a", cost: "0.5", updated: t0 + 104_000)
+        try db.insertV1(id: "msg_c", provider: "opencode-go", created: t0 + 103_000)
 
         let second = try scan(dir, checkpoints: first.checkpoints)
-        // msg_b sits exactly on the checkpoint and is re-read on purpose; msg_old is not.
+        // msg_b is inside the margin and is re-read on purpose; msg_old is not.
         #expect(second.events.map(\.dedupeKey) == ["opencode:msg_b", "opencode:msg_c", "opencode:msg_a"])
         #expect(second.events.last?.reportedCostUSD == 0.5)
-        #expect(second.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 4_000)")
+        #expect(second.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 104_000 - margin)")
     }
 
     /// Both tables live side by side once opencode has created `session_message`. Rows that exist only there,
@@ -128,8 +129,8 @@ struct OpenCodeHistoryScannerTests {
         let result = try scan(dir)
         #expect(result.events.map(\.dedupeKey).sorted() == ["opencode:msg_1", "opencode:msg_2", "opencode:msg_v2_newer", "opencode:msg_v2_older"])
         #expect(result.events.first { $0.dedupeKey == "opencode:msg_v2_older" }?.project == "beta")
-        #expect(result.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 10_000)")
-        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 20_000)")
+        #expect(result.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 10_000 - margin)")
+        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 20_000 - margin)")
     }
 
     /// A newer checkpoint in one table must not hide rows the other table gained after its own checkpoint.
@@ -165,7 +166,7 @@ struct OpenCodeHistoryScannerTests {
         #expect(event.inputTokens == 11)
         #expect(event.outputTokens == 22)
         #expect(event.reportedCostUSD == 1)
-        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0)")
+        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 2 - margin)")
         #expect(result.checkpoints[checkpointKey(dir, "message")] == nil)
     }
 
@@ -184,8 +185,8 @@ struct OpenCodeHistoryScannerTests {
 
         let result = try scan(dir)
         #expect(result.events.map(\.dedupeKey) == ["opencode:msg_v1_before", "opencode:msg_v1_after", "opencode:msg_v2_before", "opencode:msg_v2_after"])
-        #expect(result.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 2)")
-        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 12)")
+        #expect(result.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 2 - margin)")
+        #expect(result.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 12 - margin)")
     }
 
     @Test func missingDatabaseYieldsNothingAndKeepsCheckpoints() throws {
@@ -209,7 +210,6 @@ struct OpenCodeHistoryScannerTests {
 
         let first = try scan(dir)
         #expect(first.events.isEmpty)
-        let margin = OpenCodeHistoryScanner.commitOrderMarginMilliseconds
         #expect(first.checkpoints[checkpointKey(dir, "message")] == "\(t0 + 1_000 - margin)")
         #expect(first.checkpoints[checkpointKey(dir, "session_message")] == "\(t0 + 60 - margin)")
 
@@ -231,6 +231,48 @@ struct OpenCodeHistoryScannerTests {
         try db.insertV1(id: "msg_go_late", provider: "opencode-go", created: t0 + 9_000)
         let second = try scan(dir, checkpoints: first.checkpoints)
         #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go_late"])
+    }
+
+    @Test func ourOwnNewestRowDoesNotUndoTheMargin() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_go_new", provider: "opencode-go", created: t0 + 10_000)
+        let first = try scan(dir)
+
+        try db.insertV1(id: "msg_go_late", provider: "opencode-go", created: t0 + 9_000)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey).contains("opencode:msg_go_late"))
+    }
+
+    /// Any row moves the checkpoint, so one stamped by a wrong clock must not hide every row written after it.
+    @Test func aFutureDatedRowDoesNotHideRowsWrittenLater() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        try db.insertV1(id: "msg_copilot_future", provider: "github-copilot", created: now + 365 * 86_400_000)
+        let first = try scan(dir)
+
+        try db.insertV1(id: "msg_go_now", provider: "opencode-go", created: now)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go_now"])
+    }
+
+    /// SQLite writes the -wal next to the file a symlink points at, not next to the symlink.
+    @Test func aWALWriteBehindASymlinkedDatabaseIsSeen() throws {
+        let dir = TemporaryDirectory()
+        let real = dir.url.appending(path: "elsewhere.db")
+        let db = try OpenCodeFixtureDatabase(at: real, wal: true)
+        try FileManager.default.createSymbolicLink(at: database(dir), withDestinationURL: real)
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_1", provider: "opencode-go", created: t0)
+        let first = try scan(dir)
+        #expect(first.events.map(\.dedupeKey) == ["opencode:msg_1"])
+
+        try db.insertV1(id: "msg_2", provider: "opencode-go", created: t0 + 1_000)
+        let second = try scan(dir, checkpoints: first.checkpoints)
+        #expect(second.events.map(\.dedupeKey).contains("opencode:msg_2"))
     }
 
     /// The database is not opened at all while neither it nor its -wal has changed since the last scan.

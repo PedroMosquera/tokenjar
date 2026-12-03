@@ -27,37 +27,39 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         sha256Hex(databaseFile(for: account, paths: paths).standardizedFileURL.path)
     }
 
-    /// Checkpoints: the newest `time_updated` per table, whether or not the row was ours, keyed by
+    /// Checkpoints: per table, the newest `time_updated` of any row, ours or not, capped at now and less a margin, keyed by
     /// `sha256Hex("<database path>#<table>")`, plus a fingerprint of the files under `"<database path>#fingerprint"`.
     /// opencode rewrites a message row when cost and tokens land on completion, so `time_updated` is what moves.
     /// A missing database is not an error: opencode may not be used on this Mac.
     public func scan(_ account: AccountConfig, checkpoints: ScanCheckpoints, paths: AppPaths) throws -> ScanResult {
         let database = databaseFile(for: account, paths: paths)
-        guard let fingerprint = Self.fingerprint(of: database) else { return ScanResult(events: [], checkpoints: checkpoints) }
+        guard let fingerprint = Self.fingerprint(of: database.resolvingSymlinksInPath()) else { return ScanResult(events: [], checkpoints: checkpoints) }
         let fingerprintKey = sha256Hex(database.path + "#fingerprint")
         guard checkpoints[fingerprintKey] != fingerprint else { return ScanResult(events: [], checkpoints: checkpoints) }
         let db = try ReadOnlySQLite(url: database)
         let tables = try Table.allCases.filter { try db.tableExists($0.rawValue) }
 
+        let now = Int64(Date().timeIntervalSince1970 * 1_000)
         var events: [UsageEvent] = []
         var out = checkpoints
         for table in tables {
             let key = sha256Hex(database.path + "#" + table.rawValue)
             let since = checkpoints[key].flatMap { Int64($0) } ?? 0
             // Read before the rows: a row written in between has a later time_updated, so this scan or the next sees it.
-            // The margin covers a row of ours that another opencode process commits after a newer row of someone else's.
-            var latest = max(since, try Self.newestUpdate(in: table, of: db) - Self.commitOrderMarginMilliseconds)
+            // Capped at now so a wrong clock cannot hide later rows. The margin covers a row that another opencode
+            // process commits after a newer one; rows inside it are read again, which the store's upsert absorbs.
+            let newest = min(try Self.newestUpdate(in: table, of: db), now)
             try readRows(db, table: table, skippingCopiesOfMessageRows: tables.contains(.message), updatedSince: since) { row in
-                latest = max(latest, row.updatedAt)
                 events.append(row.event(accountID: account.id, home: paths.home))
             }
-            out[key] = String(latest)
+            out[key] = String(max(since, newest - Self.commitOrderMarginMilliseconds))
         }
         out[fingerprintKey] = fingerprint
         return ScanResult(events: events, checkpoints: out)
     }
 
-    /// Size and modification time of the database and its -wal, taken before the database is opened. Relies on
+    /// Size and modification time of the database and its -wal, taken before the database is opened. `database` must
+    /// have its symlinks resolved, because SQLite writes the -wal next to the real file. Relies on
     /// nanosecond mtimes (APFS): on a coarser filesystem a write in the same tick as a scan waits for the next write.
     static func fingerprint(of database: URL) -> String? {
         func stamp(_ path: String) -> String? {
@@ -90,7 +92,6 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
     private struct Row {
         var id: String
         var createdAt: Int64
-        var updatedAt: Int64
         var model: String?
         var cost: Double?
         var input: Int64
@@ -156,7 +157,7 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         try db.query(sql, bindings) { r in
             guard let id = r.text(0) else { return }
             handle(Row(
-                id: id, createdAt: r.int(1), updatedAt: r.int(2), model: r.text(3), cost: r.double(4),
+                id: id, createdAt: r.int(1), model: r.text(3), cost: r.double(4),
                 input: r.int(5), output: r.int(6), reasoning: r.int(7), cacheRead: r.int(8), cacheWrite: r.int(9),
                 cwd: r.text(10)
             ))
