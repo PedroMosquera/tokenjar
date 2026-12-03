@@ -113,4 +113,9 @@ struct RefreshSchedulerTests {
         #expect(!RefreshScheduler.shouldScan(lastScanAt: t0.addingTimeInterval(-299), now: t0))
         #expect(RefreshScheduler.shouldScan(lastScanAt: t0.addingTimeInterval(-300), now: t0))
     }
+
+    /// The OpenCode scanner can only tell the clock went back while its stored checkpoint is still ahead of the clock.
+    @Test func aClockSetBackMakesAScanDueAtOnce() {
+        #expect(RefreshScheduler.shouldScan(lastScanAt: t0.addingTimeInterval(600), now: t0))
+    }
 }

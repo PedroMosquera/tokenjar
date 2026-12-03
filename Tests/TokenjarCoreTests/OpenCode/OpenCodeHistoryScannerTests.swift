@@ -254,13 +254,15 @@ struct OpenCodeHistoryScannerTests {
         try db.insertV1(id: "msg_copilot_future", provider: "github-copilot", created: now + 365 * 86_400_000)
         let first = try scan(dir)
 
+        #expect(try #require(Int64(first.checkpoints[checkpointKey(dir, "message")] ?? "")) <= Int64(Date().timeIntervalSince1970 * 1_000) - margin)
+
         try db.insertV1(id: "msg_go_now", provider: "opencode-go", created: now)
         let second = try scan(dir, checkpoints: first.checkpoints)
         #expect(second.events.map(\.dedupeKey) == ["opencode:msg_go_now"])
     }
 
     /// A scan while the Mac's clock ran ahead stores a checkpoint in the future; once the clock is right, it must not
-    /// hide the rows written since, however long before this scan they were written.
+    /// hide the rows written since.
     @Test func aCheckpointStoredWhileTheClockRanAheadDoesNotHideNewRows() throws {
         let dir = TemporaryDirectory()
         let db = try OpenCodeFixtureDatabase(at: database(dir))
@@ -271,6 +273,21 @@ struct OpenCodeHistoryScannerTests {
 
         let skewed = [checkpointKey(dir, "message"): "\(now + 365 * 86_400_000)"]
         #expect(try scan(dir, checkpoints: skewed).events.map(\.dedupeKey) == ["opencode:msg_go_after_fix", "opencode:msg_go_now"])
+    }
+
+    /// Left in place, a future checkpoint stops looking like one once the clock passes it, and then hides the rows
+    /// written after the correction. The first scan after the correction must replace it, changed database or not.
+    @Test func aCheckpointFromAheadOfTheClockIsReplacedEvenWhenTheDatabaseIsUnchanged() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: database(dir))
+        try db.createV1Tables()
+        try db.insertV1(id: "msg_1", provider: "opencode-go", created: t0)
+        db.close()
+        var stored = try scan(dir).checkpoints
+        stored[checkpointKey(dir, "message")] = "\(Int64(Date().timeIntervalSince1970 * 1_000) + 365 * 86_400_000)"
+
+        let next = try scan(dir, checkpoints: stored)
+        #expect(try #require(Int64(next.checkpoints[checkpointKey(dir, "message")] ?? "")) <= Int64(Date().timeIntervalSince1970 * 1_000) - margin)
     }
 
     @Test func eventsUpdatedSinceReadOnlyThoseRowsAndIgnoreCheckpoints() throws {

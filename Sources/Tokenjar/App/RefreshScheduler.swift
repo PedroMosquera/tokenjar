@@ -69,7 +69,8 @@ struct RefreshScheduler {
         lastRefreshAt.map { now.timeIntervalSince($0) >= popoverRefreshAge } ?? true
     }
 
+    /// A clock set back makes a scan due at once: OpenCodeHistoryScanner only notices while its checkpoint is still ahead.
     static func shouldScan(lastScanAt: Date?, now: Date) -> Bool {
-        lastScanAt.map { now.timeIntervalSince($0) >= scanInterval } ?? true
+        lastScanAt.map { now < $0 || now.timeIntervalSince($0) >= scanInterval } ?? true
     }
 }

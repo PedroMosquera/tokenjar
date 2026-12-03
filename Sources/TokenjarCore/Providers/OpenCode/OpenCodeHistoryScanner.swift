@@ -35,17 +35,21 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         let database = databaseFile(for: account, paths: paths)
         guard let fingerprint = Self.fingerprint(of: database.resolvingSymlinksInPath()) else { return ScanResult(events: [], checkpoints: checkpoints) }
         let fingerprintKey = sha256Hex(database.path + "#fingerprint")
-        guard checkpoints[fingerprintKey] != fingerprint else { return ScanResult(events: [], checkpoints: checkpoints) }
+        let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        // A stored checkpoint is never above the storing scan's now less the margin, so one that is now means the clock
+        // went back after it was stored.
+        let clockWentBack = Table.allCases.contains { table in
+            checkpoints[sha256Hex(database.path + "#" + table.rawValue)].flatMap { Int64($0) }.map { $0 > now - Self.commitOrderMarginMilliseconds } ?? false
+        }
+        guard clockWentBack || checkpoints[fingerprintKey] != fingerprint else { return ScanResult(events: [], checkpoints: checkpoints) }
         let db = try ReadOnlySQLite(url: database)
         let tables = try Table.allCases.filter { try db.tableExists($0.rawValue) }
 
-        let now = Int64(Date().timeIntervalSince1970 * 1_000)
         var events: [UsageEvent] = []
         var out = checkpoints
         for table in tables {
             let key = sha256Hex(database.path + "#" + table.rawValue)
-            // A checkpoint above now less the margin means the clock went back after it was stored. Rows written since
-            // then can sit below any point we could resume from, so the table is read from the start.
+            // After the clock went back, rows written since can sit below any point we could resume from.
             let stored = checkpoints[key].flatMap { Int64($0) } ?? 0
             let since = stored > now - Self.commitOrderMarginMilliseconds ? 0 : stored
             // Read before the rows: a row written in between has a later time_updated, so this scan or the next sees it.
