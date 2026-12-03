@@ -260,16 +260,17 @@ struct OpenCodeHistoryScannerTests {
     }
 
     /// A scan while the Mac's clock ran ahead stores a checkpoint in the future; once the clock is right, it must not
-    /// hide the rows written since.
+    /// hide the rows written since, however long before this scan they were written.
     @Test func aCheckpointStoredWhileTheClockRanAheadDoesNotHideNewRows() throws {
         let dir = TemporaryDirectory()
         let db = try OpenCodeFixtureDatabase(at: database(dir))
         try db.createV1Tables()
         let now = Int64(Date().timeIntervalSince1970 * 1_000)
+        try db.insertV1(id: "msg_go_after_fix", provider: "opencode-go", created: now - 5 * 60_000)
         try db.insertV1(id: "msg_go_now", provider: "opencode-go", created: now)
 
         let skewed = [checkpointKey(dir, "message"): "\(now + 365 * 86_400_000)"]
-        #expect(try scan(dir, checkpoints: skewed).events.map(\.dedupeKey) == ["opencode:msg_go_now"])
+        #expect(try scan(dir, checkpoints: skewed).events.map(\.dedupeKey) == ["opencode:msg_go_after_fix", "opencode:msg_go_now"])
     }
 
     @Test func eventsUpdatedSinceReadOnlyThoseRowsAndIgnoreCheckpoints() throws {

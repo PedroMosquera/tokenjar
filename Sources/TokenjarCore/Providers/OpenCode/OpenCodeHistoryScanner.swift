@@ -44,8 +44,10 @@ public struct OpenCodeHistoryScanner: HistoryScanner {
         var out = checkpoints
         for table in tables {
             let key = sha256Hex(database.path + "#" + table.rawValue)
-            // A checkpoint stored while the clock ran ahead would hide every row written since the clock was fixed.
-            let since = min(checkpoints[key].flatMap { Int64($0) } ?? 0, now - Self.commitOrderMarginMilliseconds)
+            // A checkpoint above now less the margin means the clock went back after it was stored. Rows written since
+            // then can sit below any point we could resume from, so the table is read from the start.
+            let stored = checkpoints[key].flatMap { Int64($0) } ?? 0
+            let since = stored > now - Self.commitOrderMarginMilliseconds ? 0 : stored
             // Read before the rows: a row written in between has a later time_updated, so this scan or the next sees it.
             // Capped at now so a future-dated row cannot hide later ones. The margin covers a row that another opencode
             // process commits after a newer one; rows inside it are read again, which the store's upsert absorbs.
