@@ -30,6 +30,32 @@ struct ProcessRunnerTests {
         #expect(clock.now - start < .seconds(10))
     }
 
+    /// The background `sleep` keeps the output pipe open for a minute after the shell exits.
+    @Test func aChildHoldingTheOutputOpenDoesNotOutliveTheCLI() async throws {
+        let clock = SuspendingClock()
+        let start = clock.now
+        let result = try await run("echo x; sleep 60 &")
+        #expect(!result.timedOut)
+        #expect(result.exitCode == 0)
+        #expect(String(decoding: result.stdout, as: UTF8.self) == "x\n")
+        #expect(clock.now - start < .seconds(20))
+    }
+
+    /// Closing the pipe once the CLI's answer is taken would kill this child with SIGPIPE at its next write.
+    @Test func aChildThatWritesAfterTheCLIIsAnsweredStillRuns() async throws {
+        let marker = FileManager.default.temporaryDirectory.appending(path: "tokenjar-late-writer-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: marker) }
+        let result = try await run("echo x; (sleep \(Int(FoundationProcessRunner.drainGrace) + 2); echo late; echo alive > '\(marker.path)') &")
+        #expect(String(decoding: result.stdout, as: UTF8.self) == "x\n")
+
+        let clock = SuspendingClock()
+        let deadline = clock.now + .seconds(15)
+        while !FileManager.default.fileExists(atPath: marker.path), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(FileManager.default.fileExists(atPath: marker.path))
+    }
+
     @Test func outputBeyondTheLimitIsDiscardedPerStream() async throws {
         let result = try await run("head -c 100000 /dev/zero; head -c 50000 /dev/zero >&2", outputLimit: 1_000)
         try #require(!result.timedOut)
