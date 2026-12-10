@@ -59,9 +59,11 @@ struct ClaudeGlobalConfig: Decodable, Sendable {
     }
 
     /// The spend limit of a seat without plan limits, as Claude Code last fetched it, while that fetch is still in
-    /// the current month: spend from an earlier month says nothing about this month's cap.
+    /// the current month: spend from an earlier month says nothing about this month's cap. nil when the cache holds
+    /// plan windows, even expired ones: that seat's extra usage is not a spend limit.
     func cachedSpendLimit(now: Date) -> (window: UsageWindow, money: [MoneyLine], fetchedAt: Date)? {
-        guard let (utilization, fetchedAt) = ownCache, let window = utilization.rateLimits.spendCapWindow(now: fetchedAt, planWindows: []),
+        guard let (utilization, fetchedAt) = ownCache, utilization.windows.isEmpty,
+              let window = utilization.rateLimits.spendCapWindow(now: fetchedAt, planWindows: []),
               !window.hasReset(now: now)
         else { return nil }
         return (window, utilization.rateLimits.money, fetchedAt)
