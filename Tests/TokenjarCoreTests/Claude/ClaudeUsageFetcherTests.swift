@@ -256,6 +256,48 @@ struct ClaudeUsageFetcherTests {
         #expect(snapshot.liveCheckFailure == nil)
     }
 
+    /// A failed live check on a seat without plan limits falls back to the spend limit Claude Code cached, as a plan
+    /// seat falls back to its cached windows, instead of leaving the card on Tokenjar's own older answer.
+    @Test func aSeatWithoutPlanLimitsFallsBackToItsCachedSpendLimitWhenTheCheckTimesOut() async throws {
+        try box.write(usageBasedSeat(cacheFetchedAt: "2026-10-10T19:59:30Z"), to: ".claude.json")
+
+        let snapshot = try await ClaudeUsageFetcher().fetch(account, context: box.context(FakeRunner(output(timedOut: true)), now: now))
+
+        #expect(snapshot.windows.map(\.id) == ["spend-cap"])
+        #expect(snapshot.money == [MoneyLine(label: "Extra usage", amount: 478.56, limit: 3000, currency: "USD")])
+        #expect(snapshot.source == ClaudeUsageFetcher.cacheSource)
+        #expect(snapshot.notes == [ClaudeUsageFetcher.cacheNote])
+        #expect(snapshot.liveCheckFailure == .timeout)
+    }
+
+    /// A plan seat whose cached windows have all reset has nothing current to show. Its extra usage alone would read as
+    /// the spend limit of a seat billed per use, with no plan limits at all.
+    @Test(arguments: ["claude_max", "claude_enterprise"])
+    func aPlanSeatWithOnlyExpiredCachedWindowsDoesNotFallBackToItsSpend(organizationType: String) async throws {
+        let ms = Int(DateParsing.iso8601("2026-10-10T19:59:30Z")!.timeIntervalSince1970 * 1000)
+        try box.write(
+            #"{"oauthAccount":{"accountUuid":"ACCOUNT_UUID_C","organizationType":"\#(organizationType)"},"#
+                + #""cachedUsageUtilization":{"fetchedAtMs":\#(ms),"accountUuid":"ACCOUNT_UUID_C","utilization":{"#
+                + #""extra_usage":{"is_enabled":true,"monthly_limit":300000,"used_credits":47856,"currency":"USD","decimal_places":2},"#
+                + #""limits":[{"kind":"session","percent":30,"resets_at":"2026-10-10T19:00:00Z"}]}}}"#,
+            to: ".claude.json"
+        )
+
+        await #expect(throws: FetchError.timeout) {
+            try await ClaudeUsageFetcher().fetch(account, context: box.context(FakeRunner(output(timedOut: true)), now: now))
+        }
+    }
+
+    /// The `spend` object Claude Code 2.1.340 caches for a usage-based seat, beside `extra_usage` with the same figures.
+    /// Its `cap` carries credits rather than money, so it must not read as a credit balance or change the spend line.
+    @Test func theSpendObjectOfAUsageBasedSeatLeavesTheSpendLineToExtraUsage() throws {
+        let json = #"{"limits":[],"extra_usage":{"is_enabled":true,"monthly_limit":300000,"used_credits":8746,"utilization":2.9153333333333333,"currency":"USD","decimal_places":2,"spend_limit_reached":false},"spend":{"used":{"amount_minor":8746,"currency":"USD","exponent":2},"limit":{"amount_minor":300000,"currency":"USD","exponent":2},"percent":3,"enabled":true,"cap":{"money":null,"credits":{"amount_minor":300000,"exponent":2}},"balance":null,"auto_reload":null,"spent":{"money":null,"credits":{"amount_minor":8746,"exponent":2}}}}"#
+        let limits = try JSONDecoder().decode(ClaudeRateLimits.self, from: Data(json.utf8))
+
+        #expect(limits.money == [MoneyLine(label: "Extra usage", amount: 87.46, limit: 3000, currency: "USD")])
+        #expect(limits.creditBalance == nil)
+    }
+
     /// Last month's spend says nothing about this month's cap.
     @Test func aCachedSpendLimitFromAnEarlierMonthIsNotShown() async throws {
         try box.write(usageBasedSeat(cacheFetchedAt: "2026-09-30T23:00:00Z"), to: ".claude.json")

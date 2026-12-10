@@ -17,6 +17,7 @@ public struct ProcessResult: Sendable {
 public protocol ProcessRunning: Sendable {
     /// Runs to completion. stdin is closed after `stdin` is written (or immediately when nil).
     /// Output beyond `outputLimit` bytes per stream is discarded. On timeout the process is terminated.
+    /// Output that arrives more than a few seconds after the process exits, from a child it left running, is discarded.
     func run(
         _ executable: URL, arguments: [String], environment: [String: String],
         currentDirectory: URL?, stdin: Data?, timeout: TimeInterval, outputLimit: Int
@@ -24,6 +25,10 @@ public protocol ProcessRunning: Sendable {
 }
 
 public struct FoundationProcessRunner: ProcessRunning {
+    /// How long output may still arrive after the process exits. Exit waits for the pipe to drain to its last 64 KB,
+    /// so this only has to cover delivering that.
+    static let drainGrace: TimeInterval = 5
+
     public init() {}
 
     public func run(
@@ -41,8 +46,8 @@ public struct FoundationProcessRunner: ProcessRunning {
         process.standardError = errPipe
         process.standardInput = inPipe
 
-        // Output is read only on the readability handlers, each until its own EOF. A second read from this thread
-        // after exit could land before a handler's last chunk and reorder stdout.
+        // Output is read only on the readability handlers, each until its own EOF or `drainGrace` after exit. A second
+        // read from this thread after exit could land before a handler's last chunk and reorder stdout.
         let out = LimitedBuffer(limit: outputLimit), err = LimitedBuffer(limit: outputLimit)
         let drained = DispatchGroup(), exited = DispatchGroup()
         Self.collect(outPipe.fileHandleForReading, into: out, until: drained)
@@ -86,17 +91,24 @@ public struct FoundationProcessRunner: ProcessRunning {
             group.cancelAll()
             return first
         }
-        await drained.done()
+        // terminationStatus raises while the process runs; after a timeout the SIGKILL backstop bounds this wait.
+        await exited.done()
+        // A child the CLI left running keeps the pipes open, maybe for good. It is not killed (it may be an update), and
+        // its handlers keep reading and discarding: closing the pipe would kill it with SIGPIPE at its next write.
+        if await !drained.done(within: Self.drainGrace) {
+            for buffer in [out, err] where buffer.finish() { drained.leave() }
+        }
 
         return ProcessResult(exitCode: process.terminationStatus, stdout: out.data, stderr: err.data, timedOut: timedOut)
     }
 
     private static func collect(_ handle: FileHandle, into buffer: LimitedBuffer, until drained: DispatchGroup) {
         drained.enter()
-        handle.readabilityHandler = { handle in
+        // Captures `handle` on purpose: the handler then keeps it open until EOF, past `run`'s return.
+        handle.readabilityHandler = { _ in
             let chunk = handle.availableData
             guard chunk.isEmpty else { return buffer.append(chunk) }
-            // At EOF the handler fires again and again until removed.
+            // At EOF the handler fires again and again until removed, which also releases the handle.
             handle.readabilityHandler = nil
             if buffer.finish() { drained.leave() }
         }
@@ -106,6 +118,14 @@ public struct FoundationProcessRunner: ProcessRunning {
 private extension DispatchGroup {
     func done() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in notify(queue: .global()) { c.resume() } }
+    }
+
+    /// False when the group is still entered after `limit`.
+    func done(within limit: TimeInterval) async -> Bool {
+        let timeout = DispatchTime.now() + limit
+        return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global().async { c.resume(returning: self.wait(timeout: timeout) == .success) }
+        }
     }
 }
 
@@ -119,6 +139,7 @@ final class LimitedBuffer: @unchecked Sendable {
 
     func append(_ chunk: Data) {
         lock.lock(); defer { lock.unlock() }
+        guard !finished else { return }
         let room = limit - storage.count
         if room > 0 { storage.append(chunk.prefix(room)) }
     }

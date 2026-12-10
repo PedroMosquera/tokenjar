@@ -29,7 +29,11 @@ public struct ClaudeUsageFetcher: UsageFetcher {
         /// The CLI could not answer: use Claude Code's own cache if it is usable, else surface `error`.
         func fallback(_ error: FetchError) throws -> UsageSnapshot {
             // The cache belongs to the subscription login saved in .claude.json, which the settings no longer use.
-            guard !billsOutsidePlan, let cached = config?.cachedLimits(now: now) else { throw error }
+            // A seat without plan limits has only its spend limit cached, which `cachedLimits` leaves out.
+            guard !billsOutsidePlan,
+                  let cached = config?.cachedLimits(now: now)
+                    ?? config?.cachedSpendLimit(now: now).map({ (windows: [$0.window], money: $0.money, fetchedAt: $0.fetchedAt) })
+            else { throw error }
             let failure = LiveCheckFailure(error)
             // The card words a network error or a timeout itself, for the provider and the network state, so only any
             // other reason goes in the note.
