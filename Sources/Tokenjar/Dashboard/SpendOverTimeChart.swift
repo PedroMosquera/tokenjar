@@ -71,7 +71,7 @@ struct SpendOverTimeChart: View {
     }
 
     private func money(_ amount: Double) -> String {
-        Format.money(amount, currency: currency, fractionDigits: amount < 100 && amount != amount.rounded() ? 2 : 0, locale: .autoupdatingCurrent)
+        Format.money(amount, currency: currency)
     }
 
     private func tooltip(_ period: DashboardMath.SpendPeriod, amount: Double) -> some View {

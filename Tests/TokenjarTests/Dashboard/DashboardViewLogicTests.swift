@@ -154,6 +154,12 @@ struct TopProjectsCostColumnTests {
     @Test func unpricedRowsStayEmptyAndDoNotSetThePrecision() {
         #expect(TopProjectsTable.costColumn([210, nil], locale: us) == ["$210", nil])
     }
+
+    @Test func aColumnThatShowsWholeAmountsDropsTheCents() {
+        let summed = (0..<300).reduce(0.0) { total, _ in total + 0.1 }
+        #expect(TopProjectsTable.costColumn([summed, 4], locale: us) == ["$30", "$4"])
+        #expect(TopProjectsTable.costColumn([29.999, 0.26], locale: us) == ["$30.00", "$0.26"])
+    }
 }
 
 struct LimitsTimeAxisTests {

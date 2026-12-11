@@ -46,7 +46,7 @@ struct TopProjectsTable: View {
 
     /// One precision for the whole column, the most any row needs, so the digits line up: "$351.00" over "$0.26".
     static func costColumn(_ costs: [Double?], currency: String = "USD", locale: Locale = .autoupdatingCurrent) -> [String?] {
-        let needsCents = costs.contains { cost in cost.map { $0 < 100 && $0 != $0.rounded() } ?? false }
+        let needsCents = costs.contains { cost in cost.map { Format.centsDigits($0) > 0 } ?? false }
         return costs.map { $0.map { Format.money($0, currency: currency, fractionDigits: needsCents ? 2 : 0, locale: locale) } }
     }
 }

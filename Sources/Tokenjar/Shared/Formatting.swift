@@ -79,7 +79,8 @@ enum Format {
         return duration(s) + " ago"
     }
 
-    /// Whole amounts and amounts from 100 up drop the cents: "$30" on a chart axis, "$12.40" for a small spend.
+    /// Amounts that show as whole, and amounts from 100 up, drop the cents: "$30" on a chart axis, "$12.40" for a small
+    /// spend.
     static func money(_ amount: Double, currency: String = "USD", locale: Locale = .autoupdatingCurrent) -> String {
         money(amount, currency: currency, fractionDigits: centsDigits(amount), locale: locale)
     }
@@ -129,8 +130,12 @@ enum Format {
         money(amount, currency: day.currency, fractionDigits: day.budget >= 100 ? 0 : 2, locale: locale)
     }
 
-    private static func centsDigits(_ amount: Double) -> Int {
-        amount >= 100 || amount == amount.rounded() ? 0 : 2
+    /// 0 when the amount shows as a whole number at two decimals, or as 100 or more, else 2. Summed spend is rarely an
+    /// exact whole, so this reads the formatter's own rounding (half-even on the decimal value): 29.999 and 2.005 drop
+    /// their cents.
+    static func centsDigits(_ amount: Double) -> Int {
+        let shown = amount.formatted(.number.precision(.fractionLength(2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        return (Double(shown) ?? amount) >= 100 || shown.hasSuffix(".00") ? 0 : 2
     }
 
     static func money(_ amount: Double, currency: String, fractionDigits: Int, locale: Locale) -> String {

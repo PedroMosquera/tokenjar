@@ -78,6 +78,25 @@ struct FormattingTests {
         #expect(Format.money(1_234.6, locale: us) == "$1,235")
     }
 
+    @Test func theCentsRuleReadsTheAmountAsShown() {
+        let summed = (0..<300).reduce(0.0) { total, _ in total + 0.1 }
+        #expect(Format.money(summed, locale: us) == "$30")
+        #expect(Format.money(29.999, locale: us) == "$30")
+        #expect(Format.money(30.004, locale: us) == "$30")
+        #expect(Format.money(99.999, locale: us) == "$100")
+        #expect(Format.money(99.994, locale: us) == "$99.99")
+        #expect(Format.money(12.4, locale: us) == "$12.40")
+        #expect(Format.moneyUsed(29.999, of: 50, locale: us) == "$30 used of $50")
+        #expect(Format.moneyUsed(12.4, of: 100, locale: us) == "$12.40 used of $100.00")
+    }
+
+    @Test func theCentsRuleRoundsAsTheFormatterDoes() {
+        #expect(Format.money(2.005, locale: us) == "$2")
+        #expect(Format.money(8.995, locale: us) == "$9")
+        #expect(Format.money(0.005, locale: us) == "$0")
+        #expect(Format.money(2.015, locale: us) == "$2.02")
+    }
+
     @Test func anAmountAndItsLimitShareOnePrecision() {
         #expect(Format.moneyUsed(12.4, of: 100, locale: us) == "$12.40 used of $100.00")
         #expect(Format.moneyUsed(150.3, of: 200, locale: us) == "$150 used of $200")
