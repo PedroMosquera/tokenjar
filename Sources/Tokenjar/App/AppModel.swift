@@ -661,6 +661,7 @@ final class AppModel {
         }
         // Read once: a later reading for the start would push every next check back by the time this one took to begin.
         let current = clock()
+        scheduler.followClockSetBack(now: current)
         // Removed before `due`, so a held account is never begun, keeps its next due time, and stays due.
         let candidates = !userInitiated && networkWatch.holdsChecks ? accounts.filter { !$0.provider.checkUsesNetwork } : accounts
         let due = Set(scheduler.due(candidates.map(\.id), now: current, force: force))

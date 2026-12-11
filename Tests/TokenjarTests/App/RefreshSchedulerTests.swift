@@ -108,6 +108,45 @@ struct RefreshSchedulerTests {
         #expect(RefreshScheduler.shouldRefreshOnPopoverOpen(lastRefreshAt: t0.addingTimeInterval(-120), now: t0))
     }
 
+    /// A check made while the clock ran a week ahead, then the clock corrected: the account waits one interval, not a week.
+    @Test func aClockSetBackLeavesAnAccountDueWithinOneInterval() {
+        var scheduler = RefreshScheduler()
+        let ahead = t0.addingTimeInterval(7 * 86_400)
+        scheduler.begin(["a"], at: ahead)
+        scheduler.finish("a", at: ahead, delay: 600, rateLimited: false)
+        scheduler.followClockSetBack(now: t0)
+        scheduler.followClockSetBack(now: t0.addingTimeInterval(500))
+        #expect(scheduler.nextCheck(["a"]) == t0.addingTimeInterval(600))
+        #expect(scheduler.due(["a"], now: t0.addingTimeInterval(500), force: false).isEmpty)
+        #expect(scheduler.due(["a"], now: t0.addingTimeInterval(600), force: false) == ["a"])
+    }
+
+    /// The backoff still holds its full length after the clock goes back, and no longer than that.
+    @Test func aClockSetBackKeepsARateLimitBackoffToItsLength() {
+        var scheduler = RefreshScheduler()
+        let ahead = t0.addingTimeInterval(7 * 86_400)
+        scheduler.begin(["a"], at: ahead)
+        scheduler.finish("a", at: ahead, delay: 1_200, rateLimited: true)
+        scheduler.followClockSetBack(now: t0)
+        scheduler.followClockSetBack(now: t0.addingTimeInterval(1_100))
+        #expect(scheduler.due(["a"], now: t0.addingTimeInterval(1_100), force: true).isEmpty)
+        #expect(scheduler.due(["a"], now: t0.addingTimeInterval(1_200), force: true) == ["a"])
+    }
+
+    /// Clock moving forward normally leaves every time where `finish` put it.
+    @Test func followingTheClockForwardMovesNothing() {
+        var scheduler = RefreshScheduler()
+        scheduler.begin(["a"], at: t0)
+        scheduler.finish("a", at: t0.addingTimeInterval(5), delay: 600, rateLimited: false)
+        scheduler.followClockSetBack(now: t0.addingTimeInterval(5))
+        scheduler.followClockSetBack(now: t0.addingTimeInterval(300))
+        #expect(scheduler.nextCheck(["a"]) == t0.addingTimeInterval(600))
+    }
+
+    @Test func aClockSetBackLetsThePopoverRefresh() {
+        #expect(RefreshScheduler.shouldRefreshOnPopoverOpen(lastRefreshAt: t0.addingTimeInterval(7 * 86_400), now: t0))
+    }
+
     @Test func historyScansEveryFiveMinutes() {
         #expect(RefreshScheduler.shouldScan(lastScanAt: nil, now: t0))
         #expect(!RefreshScheduler.shouldScan(lastScanAt: t0.addingTimeInterval(-299), now: t0))

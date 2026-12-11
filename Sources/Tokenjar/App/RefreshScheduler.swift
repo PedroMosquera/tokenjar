@@ -9,6 +9,8 @@ struct RefreshScheduler {
     /// refresh, and none of them may re-hit a provider that asked to be left alone.
     private var backoffUntil: [String: Date] = [:]
     private var startedAt: [String: Date] = [:]
+    /// The delay each account was last given. A wall-clock time further ahead than that means the clock went back.
+    private var delays: [String: TimeInterval] = [:]
 
     static let tickInterval: TimeInterval = 30
     /// An account is due on the tick nearest its time. Each tick lands a little after its mark, by a different amount
@@ -39,6 +41,7 @@ struct RefreshScheduler {
         startedAt[id] = nil
         let due = delay.map { base.addingTimeInterval($0) }
         nextDue[id] = due
+        delays[id] = delay
         backoffUntil[id] = rateLimited ? due : nil
     }
 
@@ -48,6 +51,16 @@ struct RefreshScheduler {
         ids.filter { !inFlight.contains($0) }
             .compactMap { id in [nextDue[id], backoffUntil[id]].compactMap { $0 }.max() }
             .min()
+    }
+
+    /// Run before `due` on every refresh. A time set while the clock ran ahead would hold its account until real time
+    /// caught up, which can be days; it moves back to its full delay from `now`, so a backoff still lasts its length.
+    mutating func followClockSetBack(now: Date) {
+        for (id, delay) in delays {
+            let latest = now.addingTimeInterval(delay)
+            if let due = nextDue[id], due > latest { nextDue[id] = latest }
+            if let until = backoffUntil[id], until > latest { backoffUntil[id] = latest }
+        }
     }
 
     /// Edited accounts are due at once; a rate-limit backoff still holds.
@@ -66,7 +79,7 @@ struct RefreshScheduler {
     }
 
     static func shouldRefreshOnPopoverOpen(lastRefreshAt: Date?, now: Date) -> Bool {
-        lastRefreshAt.map { now.timeIntervalSince($0) >= popoverRefreshAge } ?? true
+        lastRefreshAt.map { now < $0 || now.timeIntervalSince($0) >= popoverRefreshAge } ?? true
     }
 
     /// The later of the two, so a clock set back while a scan runs still leaves `now < lastScanAt` for the next tick.
