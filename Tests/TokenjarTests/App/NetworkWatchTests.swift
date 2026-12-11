@@ -138,6 +138,52 @@ struct NetworkWatchTests {
         #expect(watch.settle(at: at(7_203)) == .cameBackOnline)
     }
 
+    @Test func aHeldPathIsProbedOncePerInterval() {
+        var watch = NetworkWatch()
+        _ = watch.report(.unusable, at: at(0))
+        #expect(!watch.probeDue(at: at(NetworkWatch.probeInterval - 1)))
+        #expect(watch.probeDue(at: at(NetworkWatch.probeInterval)))
+        watch.probed(at: at(NetworkWatch.probeInterval))
+        #expect(!watch.probeDue(at: at(2 * NetworkWatch.probeInterval - 1)))
+        #expect(watch.probeDue(at: at(2 * NetworkWatch.probeInterval)))
+    }
+
+    @Test func aNewDropWaitsTheIntervalAgain() {
+        var watch = NetworkWatch()
+        _ = watch.report(.unusable, at: at(0))
+        watch.probed(at: at(NetworkWatch.probeInterval))
+        _ = watch.report(.usable, at: at(2 * NetworkWatch.probeInterval))
+        _ = watch.report(.unusable, at: at(3 * NetworkWatch.probeInterval))
+        #expect(!watch.probeDue(at: at(3 * NetworkWatch.probeInterval + 60)))
+    }
+
+    @Test func wakeRestartsTheProbeInterval() {
+        var watch = NetworkWatch()
+        _ = watch.report(.unusable, at: at(0))
+        watch.probed(at: at(NetworkWatch.probeInterval))
+        watch.restart(at: at(NetworkWatch.probeInterval + 100))
+        #expect(!watch.probeDue(at: at(2 * NetworkWatch.probeInterval)))
+    }
+
+    @Test func onlyAHeldPathIsProbed() {
+        var watch = NetworkWatch()
+        _ = watch.report(.usable, at: at(0))
+        #expect(!watch.probeDue(at: at(NetworkWatch.probeInterval)))
+        _ = watch.report(.unusable, at: at(0))
+        watch.trustAnswers()
+        #expect(!watch.probeDue(at: at(NetworkWatch.probeInterval)))
+    }
+
+    @Test func aClockSetBackProbesOnceThenWaitsTheInterval() {
+        var watch = NetworkWatch()
+        _ = watch.report(.unusable, at: at(86_400))
+        watch.probed(at: at(86_400 + NetworkWatch.probeInterval))
+        #expect(watch.probeDue(at: at(0)))
+        watch.probed(at: at(0))
+        #expect(!watch.probeDue(at: at(60)))
+        #expect(watch.probeDue(at: at(NetworkWatch.probeInterval)))
+    }
+
     @Test func pathStatusMapsToUsability() {
         #expect(PathMonitorNetworkStatus.usability(of: .satisfied) == .usable)
         #expect(PathMonitorNetworkStatus.usability(of: .requiresConnection) == .usable)

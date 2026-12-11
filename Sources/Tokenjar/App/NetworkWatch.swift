@@ -18,6 +18,10 @@ struct NetworkWatch {
     /// for a second from clearing the slash. Chosen, not measured.
     static let onlineSettle: TimeInterval = 3
 
+    /// How often a held path lets one check through, so a VPN macOS calls unusable lifts the hold without the user.
+    /// The first waits this long too, so a real outage spawns nothing for its first minutes. Chosen, not measured.
+    static let probeInterval: TimeInterval = 15 * 60
+
     /// nil until the first report.
     private(set) var path: NetworkPath?
     /// What the UI shows: set once the path has been unusable for `offlineSettle` without a break, cleared once it has
@@ -31,10 +35,22 @@ struct NetworkWatch {
     private(set) var returnPending = false
     /// When the current unbroken run of `path` began.
     private var since: Date?
+    private var probedAt: Date?
 
     /// Read by the scheduler from the first unusable report, with no settle: skipping a check costs nothing, and the
     /// skipped account stays due.
     var holdsChecks: Bool { path == .unusable && !distrusted }
+
+    /// A last probe or run start ahead of `now` means the clock was set back: the probe is due at once instead of
+    /// after real time catches up, and the next one waits the interval from there.
+    func probeDue(at now: Date) -> Bool {
+        guard holdsChecks, let last = probedAt ?? since else { return false }
+        return now < last || now.timeIntervalSince(last) >= Self.probeInterval
+    }
+
+    mutating func probed(at now: Date) {
+        probedAt = now
+    }
 
     /// Results from before the path last became usable failed on a network that is gone, so they say nothing about
     /// whether providers answer now. nil counts every result.
@@ -56,6 +72,7 @@ struct NetworkWatch {
         if new != previous || distrusted {
             path = new
             since = now
+            probedAt = nil
             distrusted = false
             if new == .usable, previous == .unusable, !returnPending { return .blipEnded }
         }
@@ -80,6 +97,7 @@ struct NetworkWatch {
     /// At wake: time asleep is not time awake with or without a network, so a pending settle starts over.
     mutating func restart(at now: Date) {
         if since != nil { since = now }
+        probedAt = nil
     }
 }
 

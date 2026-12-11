@@ -230,6 +230,71 @@ struct AppModelNetworkTests {
         #expect(rig.log.count("copilot") == 1)
     }
 
+    @Test func aHeldPathIsProbedWithoutAUserCheck() async throws {
+        let rig = try rig([claude, copilot])
+        defer { rig.home.remove() }
+        goOffline(rig)
+        rig.clock.advance(11 * 60)
+        await rig.model.tick()?.value
+        #expect(rig.counts("claude", "copilot") == [0, 0])
+
+        rig.clock.advance(NetworkWatch.probeInterval)
+        await rig.model.tick()?.value
+        #expect(rig.counts("claude", "copilot") == [1, 0])
+        #expect(rig.model.connectivity == .online)
+
+        rig.clock.advance(60)
+        await rig.model.tick()?.value
+        #expect(rig.counts("claude", "copilot") == [1, 1])
+    }
+
+    @Test func aProbeThatFailsKeepsTheHold() async throws {
+        let rig = try rig([claude, copilot])
+        defer { rig.home.remove() }
+        rig.outcomes["claude"] = .failure(.network("offline"))
+        rig.outcomes["copilot"] = .failure(.network("offline"))
+        goOffline(rig)
+
+        rig.clock.advance(NetworkWatch.probeInterval)
+        await rig.model.tick()?.value
+        rig.clock.advance(NetworkWatch.probeInterval - 60)
+        await rig.model.tick()?.value
+
+        #expect(rig.counts("claude", "copilot") == [1, 0])
+        #expect(rig.model.connectivity == .offline)
+    }
+
+    @Test func anAccountThatKeepsFailingDoesNotStarveTheProbe() async throws {
+        let rig = try rig([claude, copilot])
+        defer { rig.home.remove() }
+        rig.outcomes["claude"] = .failure(.unauthorized)
+        goOffline(rig)
+
+        rig.clock.advance(NetworkWatch.probeInterval)
+        await rig.model.tick()?.value
+        rig.clock.advance(NetworkWatch.probeInterval)
+        await rig.model.tick()?.value
+
+        #expect(rig.counts("claude", "copilot") == [1, 1])
+        #expect(rig.model.connectivity == .online)
+    }
+
+    @Test func aLatchedAccountIsNotTheProbe() async throws {
+        let rig = try rig([claude, copilot])
+        defer { rig.home.remove() }
+        rig.outcomes["claude"] = .failure(.unsupported(ClaudeUsageFetcher.modelTurnMessage))
+        await rig.model.refresh(accountID: "claude")?.value
+        rig.clock.advance(60)
+        await rig.model.refresh(accountID: "copilot")?.value
+        goOffline(rig)
+
+        rig.clock.advance(NetworkWatch.probeInterval)
+        await rig.model.tick()?.value
+
+        #expect(rig.counts("claude", "copilot") == [1, 2])
+        #expect(rig.model.connectivity == .online)
+    }
+
     /// Only a check that ran while held proves anything about the path macOS reports now.
     @Test func aResultFromBeforeTheDropDoesNotLiftTheHold() async throws {
         let gate = Gate()

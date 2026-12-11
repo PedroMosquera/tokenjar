@@ -662,9 +662,23 @@ final class AppModel {
         // Read once: a later reading for the start would push every next check back by the time this one took to begin.
         let current = clock()
         scheduler.followClockSetBack(now: current)
-        // Removed before `due`, so a held account is never begun, keeps its next due time, and stays due.
-        let candidates = !userInitiated && networkWatch.holdsChecks ? accounts.filter { !$0.provider.checkUsesNetwork } : accounts
-        let due = Set(scheduler.due(candidates.map(\.id), now: current, force: force))
+        // Removed before `due`, so a held account is not begun (but for the probe below), keeps its next due time,
+        // and stays due.
+        let held = !userInitiated && networkWatch.holdsChecks
+        let candidates = held ? accounts.filter { !$0.provider.checkUsesNetwork } : accounts
+        var due = Set(scheduler.due(candidates.map(\.id), now: current, force: force))
+        // A live answer from the probe lifts the hold in `fetch`; a failed one leaves it for the next probe. The account
+        // tried longest ago goes first, so one that fails for its own reasons (signed out) cannot keep the hold on.
+        // A latched account would be dropped in `fetch` after spending the probe.
+        if held, networkWatch.probeDue(at: current) {
+            let networked = accounts.filter { $0.provider.checkUsesNetwork && !probeLatch.isLatched($0.id) }
+            let oldestFirst = scheduler.due(networked.map(\.id), now: current, force: force)
+                .sorted { (statuses[$0]?.lastAttempt ?? .distantPast) < (statuses[$1]?.lastAttempt ?? .distantPast) }
+            if let probe = oldestFirst.first {
+                networkWatch.probed(at: current)
+                due.insert(probe)
+            }
+        }
         return fetch(accounts.filter { due.contains($0.id) }, startedAt: current)
     }
 
