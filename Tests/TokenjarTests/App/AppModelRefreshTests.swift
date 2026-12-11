@@ -64,6 +64,26 @@ struct AppModelRefreshTests {
         #expect(log.count("go") == 2)
     }
 
+    @Test func ticksKeepCheckingAfterTheClockIsSetBack() async throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.makeDirectory(".codex")
+        let account = AccountConfig(id: "codex", provider: .codex, label: "Plus", refreshMinutes: 10)
+        try home.writeConfig(AppConfig(accounts: [account]))
+        let log = FetchLog(), clock = TestClock()
+        let model = model(home, clock) { _ in FakeFetcher(log: log) { .success(usageSnapshot($0)) } }
+        let real = clock.now
+
+        clock.advance(7 * 86_400)
+        await model.refresh(force: true)?.value
+        clock.now = real
+        await model.tick()?.value
+        #expect(log.count("codex") == 1)
+        clock.advance(10 * 60)
+        await model.tick()?.value
+        #expect(log.count("codex") == 2)
+    }
+
     @Test func aFastAccountIsFreeAgainWhileASlowOneRuns() async throws {
         let home = try ModelHome()
         defer { home.remove() }
