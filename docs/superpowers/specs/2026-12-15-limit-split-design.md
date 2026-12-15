@@ -1,6 +1,6 @@
 # What filled this limit
 
-Date: 2026-12-15. Status: approach chosen, design awaiting approval.
+Date: 2026-12-15. Status: approved.
 
 ## Why
 
