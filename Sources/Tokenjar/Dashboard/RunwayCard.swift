@@ -15,7 +15,9 @@ struct RunwayCard: View {
 
     var body: some View {
         if let runway = Runway.make(accounts: accounts, statuses: model.statuses, config: model.config, now: model.now) {
-            let lookAhead = lookAheadState.wrappedValue
+            let chosen = lookAheadState.projectedValue
+            let held = Binding(get: { runway.held(chosen.wrappedValue) }, set: { chosen.wrappedValue = $0 })
+            let lookAhead = held.wrappedValue
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -32,7 +34,7 @@ struct RunwayCard: View {
                     Spacer(minLength: 12)
                     RunwayLegend()
                 }
-                RunwayLanes(runway: runway, style: .dashboard, lookAhead: lookAheadState.projectedValue)
+                RunwayLanes(runway: runway, style: .dashboard, lookAhead: held)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)

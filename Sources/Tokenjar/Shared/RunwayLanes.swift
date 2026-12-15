@@ -44,10 +44,22 @@ struct RunwayStyle {
         }
     }
 
-    /// The logo and name column, as wide as its longest name up to a cap.
+    /// The logo and name column, as wide as its longest name up to a cap, which loosens when it would cut two names to
+    /// the same text.
     func nameWidth(_ names: [String]) -> CGFloat {
         let font = NSFont.preferredFont(forTextStyle: nameStyle)
-        return logoSize + logoGap + min(maxNameWidth, names.map { Self.textWidth($0, font) }.max() ?? 0)
+        let longest = names.map { Self.textWidth($0, font) }.max() ?? 0
+        guard longest > maxNameWidth else { return logoSize + logoGap + longest }
+        let cut = Set(names.map { Self.cut($0, to: maxNameWidth, font) })
+        let cap = cut.count < Set(names).count ? maxNameWidth * 1.7 : maxNameWidth
+        return logoSize + logoGap + min(cap, longest)
+    }
+
+    private static func cut(_ name: String, to width: CGFloat, _ font: NSFont) -> String {
+        guard textWidth(name, font) > width else { return name }
+        var start = name
+        while !start.isEmpty, textWidth(start + "\u{2026}", font) > width { start.removeLast() }
+        return start
     }
 
     /// The line of a blocked stretch must stay visible on both sides of its word.
@@ -177,7 +189,7 @@ struct RunwayLanes: View {
     }
 
     private func help(_ lane: Runway.Lane) -> String {
-        "\(lane.name), \(lane.window.label): \(lane.sentence(now: runway.now))"
+        "\(lane.name): \(lane.sentence(now: runway.now))"
     }
 
     private var axis: some View {

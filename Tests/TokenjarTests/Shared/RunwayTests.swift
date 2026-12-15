@@ -76,10 +76,65 @@ struct RunwayLaneTests {
         #expect(spans.first == Runway.Span(from: now, to: now.addingTimeInterval(3_600), stop: .blocked))
     }
 
-    @Test func aShortLimitNeverOverlapsTheRunOut() throws {
+    @Test func aShortLimitThatLastsIntoTheRunOutJoinsIt() throws {
         let spans = try lane([window("session", "5-hour", used: 100, minutes: 300, resetIn: 5 * 3_600), window("weekly", used: 99, resetIn: 3 * day)]).spans
-        #expect(spans.count == 2)
-        #expect(spans.first?.to == spans.last?.from)
+        #expect(spans == [Runway.Span(from: now, to: now.addingTimeInterval(3 * day), stop: .blocked)])
+    }
+
+    /// Every mix of full and calm limits, also in the first 5 % of a cycle, where `PaceVerdict` is silent.
+    @Test(arguments: [0.5, 6.8], [1.0, 29.0])
+    func aLaneIsBlockedNowUntilTheLastFullLimitResets(weekResetIn: Double, monthResetIn: Double) throws {
+        for mix in 0..<8 {
+            let resets: [TimeInterval] = [3 * 3_600, weekResetIn * day, monthResetIn * day]
+            let full: [Bool] = [mix & 1 != 0, mix & 2 != 0, mix & 4 != 0]
+            let made = try lane([
+                window("session", "5-hour", used: full[0] ? 100 : 5, minutes: 300, resetIn: resets[0]),
+                window("weekly", used: full[1] ? 100 : 1, resetIn: resets[1]),
+                window("monthly", "Month", used: full[2] ? 100 : 1, minutes: month, resetIn: resets[2]),
+            ])
+            let last: TimeInterval? = zip(full, resets).filter(\.0).map(\.1).max()
+            let expected: [Runway.Span] = last.map { [Runway.Span(from: now, to: now.addingTimeInterval($0), stop: .blocked)] } ?? []
+            #expect(made.spans == expected, "mix \(mix)")
+            if let last { #expect(made.resetsAt >= now.addingTimeInterval(last), "mix \(mix)") }
+        }
+    }
+
+    @Test func aFullLimitThatBillsGivesWayToOneThatBlocks() throws {
+        let made = try lane([window("weekly", used: 100, resetIn: day), window("monthly", "Month", used: 100, minutes: month, resetIn: 5 * day, style: .credits)])
+        #expect(made.spans == [
+            Runway.Span(from: now, to: now.addingTimeInterval(day), stop: .blocked),
+            Runway.Span(from: now.addingTimeInterval(day), to: now.addingTimeInterval(5 * day), stop: .extraUsage),
+        ])
+    }
+
+    @Test(arguments: [60.0, 100.0])
+    func claudesExtraUsageCapIsNotALimitOfItsOwn(used: Double) throws {
+        let made = try lane([
+            window("session", "5-hour", used: 100, minutes: 300, resetIn: 3_000), window("weekly", used: 40, resetIn: 4 * day),
+            window(UsageWindow.spendCapID, "Extra usage", used: used, minutes: month, resetIn: 21 * day),
+        ])
+        #expect(made.window.id == "weekly")
+        #expect(made.spans == [Runway.Span(from: now, to: now.addingTimeInterval(3_000), stop: .blocked)])
+    }
+
+    @Test func aClaudeSeatBilledPerUseKeepsItsLane() throws {
+        #expect(try lane([window(UsageWindow.spendCapID, "Spend limit", used: 35, minutes: month, resetIn: 21 * day, style: .overage)]).spans.isEmpty)
+    }
+
+    @Test func aFullLimitWithNoResetDateHasNoLane() throws {
+        let made = try #require(runway([
+            ("a", .codex, "Pro", [calm, window(UsageWindow.spendCapID, "Spend cap", used: 100, minutes: nil, resetIn: nil)]),
+            ("b", .kimi, "Kimi", [calm]), ("c", .claude, "Work", [calm]),
+        ]))
+        #expect(made.lanes.map(\.id) == ["b|weekly", "c|weekly"])
+    }
+
+    @Test func withNothingUrgentTheLaneFollowsTheCardsChart() throws {
+        let windows = [
+            window("session", "5-hour", used: 70, minutes: 300, resetIn: 3_600), window("weekly", used: 45, resetIn: 3 * day),
+            window("monthly", "Month", used: 55, minutes: month, resetIn: 12 * day),
+        ]
+        #expect(try lane(windows).window.id == "weekly")
     }
 
     @Test func aShortLimitWithRoomIsNotDrawn() throws {
@@ -202,8 +257,8 @@ struct RunwayLookAheadTests {
 
     @Test func atRestTheDetailSaysHowTheWeekLooks() {
         let full = Runway.Span(from: now, to: now.addingTimeInterval(day), stop: .blocked)
-        #expect(Self.runway([Self.lane("A"), Self.lane("B")]).detail(at: nil) == "Every limit has room until it resets.")
-        #expect(Self.runway([Self.lane("A", spans: [Self.span]), Self.lane("B")]).detail(at: nil) == "Every limit has room now. 1 runs short before it resets.")
+        #expect(Self.runway([Self.lane("A"), Self.lane("B")]).detail(at: nil) == "None of these is set to run out in the next 7 days.")
+        #expect(Self.runway([Self.lane("A", spans: [Self.span]), Self.lane("B")]).detail(at: nil) == "None of these is at its limit now. 1 runs short before it resets.")
         #expect(Self.runway([Self.lane("A", spans: [full]), Self.lane("B", spans: [Self.span])]).detail(at: nil) == "1 is at its limit now. 1 more runs short before it resets.")
         #expect(Self.runway([Self.lane("A", spans: [full]), Self.lane("B", spans: [full])]).detail(at: nil) == "2 are at their limit now.")
     }
@@ -217,6 +272,15 @@ struct RunwayLookAheadTests {
         #expect(Self.lane("A", spans: [full]).sentence(now: now) == "Blocked until \(at(2 * day))")
         #expect(Self.lane("A").sentence(now: now) == "Room until it resets \(at(2 * day))")
         #expect(Self.lane("A", resetIn: 20 * day).sentence(now: now) == "Room for the next 7 days")
+    }
+
+    @Test func aChosenMomentMovesWithTheClock() {
+        let full = Runway.Span(from: now, to: now.addingTimeInterval(day), stop: .blocked)
+        let runway = Self.runway([Self.lane("A", spans: [full])])
+        #expect(runway.held(nil) == nil)
+        #expect(runway.held(now.addingTimeInterval(-30)) == now)
+        #expect(runway.held(now.addingTimeInterval(day)) == now.addingTimeInterval(day))
+        #expect(runway.held(now.addingTimeInterval(9 * day)) == runway.end)
     }
 
     @Test func positionsStayInsideTheSevenDays() {

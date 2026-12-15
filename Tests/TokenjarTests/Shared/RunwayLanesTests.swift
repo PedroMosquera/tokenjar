@@ -77,6 +77,13 @@ struct RunwayLanesTests {
         #expect(style.nameWidth([String(repeating: "Long name ", count: 9)]) == style.nameWidth([String(repeating: "Long name ", count: 20)]))
     }
 
+    @Test func theNameColumnGrowsWhenTheCapWouldMakeTwoNamesAlike() {
+        let style = RunwayStyle.popover
+        let capped = style.nameWidth([String(repeating: "Long name ", count: 9)])
+        #expect(style.nameWidth(["Google Personal Gemini", "Google Personal Claude and GPT"]) > capped)
+        #expect(style.nameWidth(["Work Gemini", "Work Claude and GPT"]) <= capped)
+    }
+
     @Test func theDaysAreTheMidnightsAheadAlsoAcrossAClockChange() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Madrid"))

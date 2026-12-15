@@ -45,9 +45,9 @@ One lane per limit that can stop you on its own:
 - A provider with separate pools gets one lane per pool. Antigravity shows Gemini and Claude and GPT apart, because one can be blocked while the other has room.
 - With several such limits (a week and a month), the lane follows the most urgent one, ranked as the card's verdict line ranks them. With none urgent, it follows the one the card's chart shows.
 - A weekly limit for a single model, such as Week · Fable, gets no lane, since the other models go on. Its card still shows it.
-- Caps on extras beside a plan get no lane.
+- Caps on extras beside a plan get no lane. That includes Claude's cap while a plan limit is full, when it stops the extras too: the full limit already shows.
 - An account whose long limit has not started has a lane with room all week. A pool that has not started has none, as its card already folds it away.
-- No lane without a known reset and length, without data, or once the saved reset has passed.
+- No lane without a known reset and length, with a full limit that has no reset date, without data, or once the saved reset has passed.
 
 ## What a lane shows
 
@@ -60,7 +60,8 @@ One lane per limit that can stop you on its own:
 | Thinner, paler blue after the mark | After the reset, not projected |
 
 - The run-out is the one `PaceVerdict` gives for that limit: at least 50% used, at least a tenth of the cycle gone and 15 minutes or more before the reset. Below that the lane is blue up to the reset.
-- A shorter limit on the same account or pool that is full right now, such as a 5-hour one, is drawn as blocked or paid from now to its reset. So "has room now" is never wrong.
+- Every limit on the same account or pool that is full right now, whatever its length, is drawn as blocked or paid from now to its reset. Where two overlap, blocked wins. So "has room now" is never wrong, and "Blocked until" names the last reset.
+- When one is full, the lane follows the full one that resets last.
 - A limit that is a share of a company's pool is never drawn as blocked, as on its card.
 - The dashboard's blocked label adds how long: "Blocked 2d 18h". The popover says "Blocked" and "Extra". A label that does not fit is left out, never cut, and a paid stretch without one gets an orange outline.
 - A limit that is full now, for too short a time to see at this scale, gets an orange minus in front of its lane.

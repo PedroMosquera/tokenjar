@@ -2,7 +2,7 @@ import Foundation
 import TokenjarCore
 
 /// The next 7 days with one lane per limit that can stop work on its own: an account's long limit, or one per quota
-/// pool. Run-outs come from `PaceVerdict`, so a lane never disagrees with the card below it.
+/// pool. It shows every limit that is full now, and the run-out `PaceVerdict` gives for the one it follows.
 struct Runway: Equatable {
     enum Stop: Equatable {
         case blocked
@@ -27,7 +27,7 @@ struct Runway: Equatable {
         var window: UsageWindow
         /// In order and apart from each other, but they can run past the 7 days.
         var spans: [Span]
-        /// `.distantFuture` for a limit that has not started.
+        /// When `window` and every limit that is full now have reset; `.distantFuture` for a limit that has not started.
         var resetsAt: Date
         var isStale: Bool
     }
@@ -54,14 +54,20 @@ struct Runway: Equatable {
                 }
             } else {
                 // An id with a colon covers one model or an extra limit, so the rest of the account works on without it.
-                scopes = [(title.name, sharesProvider ? label : title.provider, snapshot.windows.filter { !$0.id.contains(":") })]
+                let windows = snapshot.windows.filter { !$0.id.contains(":") && !isClaudeExtraCap($0, of: account.provider) }
+                scopes = [(title.name, sharesProvider ? label : title.provider, windows)]
             }
             for scope in scopes {
-                guard let window = longLimit(in: scope.windows, config: config.menuBar, now: now) else { continue }
+                let windows = scope.windows.filter { $0.limitStyle != .extras && !$0.hasReset(now: now) }
+                // Without its reset date, a full limit can be neither drawn nor left out.
+                guard !windows.contains(where: { $0.isFull && $0.resetsAt == nil }),
+                      let window = longLimit(in: windows, config: config.menuBar, now: now) else { continue }
+                let full = windows.filter { $0.usedPercent >= 100 }.compactMap { stopSpan(of: $0, config: config.menuBar, now: now) }
+                let resetsAt = window.notStarted ? .distantFuture : window.resetsAt ?? .distantFuture
                 lanes.append(Lane(
                     id: "\(account.id)|\(window.id)", provider: account.provider, name: scope.name, shortName: scope.shortName, window: window,
-                    spans: spans(of: window, among: scope.windows, config: config.menuBar, now: now),
-                    resetsAt: window.notStarted ? .distantFuture : window.resetsAt ?? .distantFuture,
+                    spans: joined(full + [stopSpan(of: window, config: config.menuBar, now: now)].compactMap { $0 }),
+                    resetsAt: full.map(\.to).reduce(resetsAt, max),
                     isStale: status.isStale(now: now, refreshMinutes: account.refreshMinutes ?? config.refreshMinutes)
                 ))
             }
@@ -70,24 +76,36 @@ struct Runway: Equatable {
         return Runway(now: now, end: now.addingTimeInterval(length), lanes: lanes)
     }
 
+    /// It loses its `.extras` style while a plan limit is full, which is when it would hide that limit's own reset.
+    private static func isClaudeExtraCap(_ window: UsageWindow, of provider: ProviderID) -> Bool {
+        provider == .claude && window.id == UsageWindow.spendCapID && window.limitStyle != .overage
+    }
+
+    /// The last full one to reset, else the one that runs out, else the one the card charts.
     private static func longLimit(in windows: [UsageWindow], config: MenuBarConfig, now: Date) -> UsageWindow? {
-        let long = windows.filter { ($0.windowMinutes ?? 0) >= 1_440 && $0.limitStyle != .extras && !$0.hasReset(now: now) }
+        let long = windows.filter { ($0.windowMinutes ?? 0) >= 1_440 }
+        let full = long.filter { $0.usedPercent >= 100 && stopSpan(of: $0, config: config, now: now) != nil }
+        if let last = full.max(by: { ($0.resetsAt ?? now) < ($1.resetsAt ?? now) }) { return last }
+        if let urgent = PaceVerdict.make(windows: long, config: config, now: now)?.window, stopSpan(of: urgent, config: config, now: now) != nil { return urgent }
         // Started limits first: an untouched one says only that there is room.
-        return BurnUpChart.chartWindow(in: long, verdictWindowID: PaceVerdict.make(windows: long, config: config, now: now)?.window.id)
+        return BurnUpChart.chartWindow(in: long, verdictWindowID: PaceVerdict.make(windows: windows, config: config, now: now)?.window.id)
             ?? long.first(where: \.notStarted)
     }
 
-    private static func spans(of window: UsageWindow, among windows: [UsageWindow], config: MenuBarConfig, now: Date) -> [Span] {
-        let main = stopSpan(of: window, config: config, now: now)
-        // A shorter limit counts only while it is full: its pace says nothing about days ahead.
-        let short = windows
-            .filter { ($0.windowMinutes ?? 0) < 1_440 && $0.usedPercent >= 100 && !$0.hasReset(now: now) }
-            .compactMap { stopSpan(of: $0, config: config, now: now) }
-            .max { $0.to < $1.to }
-        guard var short else { return [main].compactMap { $0 } }
-        guard let main else { return [short] }
-        short.to = min(short.to, main.from)
-        return short.to > short.from ? [short, main] : [main]
+    /// In order and without overlaps; where two overlap, being blocked wins over being billed.
+    private static func joined(_ spans: [Span]) -> [Span] {
+        let edges = Set(spans.flatMap { [$0.from, $0.to] }).sorted()
+        var joined: [Span] = []
+        for (from, to) in zip(edges, edges.dropFirst()) {
+            let stops = spans.filter { $0.from <= from && to <= $0.to }.map(\.stop)
+            guard let stop = stops.first(where: { $0 == .blocked }) ?? stops.first else { continue }
+            if let last = joined.last, last.stop == stop, last.to == from {
+                joined[joined.count - 1].to = to
+            } else {
+                joined.append(Span(from: from, to: to, stop: stop))
+            }
+        }
+        return joined
     }
 
     private static func stopSpan(of window: UsageWindow, config: MenuBarConfig, now: Date) -> Span? {
@@ -110,6 +128,11 @@ struct Runway: Equatable {
         min(1, max(0, date.timeIntervalSince(now) / end.timeIntervalSince(now)))
     }
 
+    /// `date` kept inside the 7 days, which move on with the clock while it stays put.
+    func held(_ date: Date?) -> Date? {
+        date.map { min(end, max(now, $0)) }
+    }
+
     /// Who is at their limit at `date`; nil names the block.
     func title(at date: Date?) -> String {
         guard let date else { return "Next 7 days" }
@@ -127,8 +150,8 @@ struct Runway: Equatable {
     private var summary: String {
         let full = lanes.count { $0.stop(at: now) != nil }
         let later = lanes.count { lane in lane.stop(at: now) == nil && lane.spans.contains { $0.from < end } }
-        guard full + later > 0 else { return "Every limit has room until it resets." }
-        let first = full == 0 ? "Every limit has room now." : full == 1 ? "1 is at its limit now." : "\(full) are at their limit now."
+        guard full + later > 0 else { return "None of these is set to run out in the next 7 days." }
+        let first = full == 0 ? "None of these is at its limit now." : full == 1 ? "1 is at its limit now." : "\(full) are at their limit now."
         guard later > 0 else { return first }
         let more = full == 0 ? "" : "more "
         return first + (later == 1 ? " 1 \(more)runs short before it resets." : " \(later) \(more)run short before they reset.")
