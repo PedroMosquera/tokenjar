@@ -91,7 +91,9 @@ extension AppModel {
             windows: [
                 window("gemini:session", "Gemini · 5-hour", 22, 300, resetIn: 3 * 3600 + 5 * 60),
                 window("gemini:weekly", "Gemini · Week", 38, 10_080, resetIn: 4 * 86_400),
+                window("claude-and-gpt:session", "Claude and GPT · 5-hour", 48, 300, resetIn: 1 * 3600 + 40 * 60),
                 window("claude-and-gpt:weekly", "Claude and GPT · Week", 71, 10_080, resetIn: 4 * 86_400),
+                window("gemini-4-argon:weekly", "Gemini 4 Argon · Week", 0, 10_080, resetIn: 7 * 86_400, notStarted: true),
             ],
             fetchedAt: now.addingTimeInterval(-300), source: "agy CLI"
         )
@@ -150,6 +152,7 @@ extension AppModel {
             ("codex", .codex, "gpt-5.5-codex", 0.5, false),
             ("opencode-go", .opencode, "glm-5.2", 0.3, true),
             ("opencode-zen", .opencode, "kimi-k3", 0.2, true),
+            ("antigravity", .antigravity, "gemini-4-neon-high", 0.25, false),
         ]
         var events: [UsageEvent] = []
         for day in 0..<30 {

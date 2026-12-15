@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import TokenjarCore
+
+/// Line shapes recorded from Antigravity CLI transcripts, with prompt, thinking and tool text replaced.
+final class AntigravityHistoryScannerTests {
+    let temp = TemporaryDirectory()
+    var home: URL { temp.url }
+    let account = AccountConfig(id: "antigravity", provider: .antigravity, label: "Google")
+    let conversation = ".gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000001"
+
+    static let transcript = [
+        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-11-23T19:01:52Z","content":"PLANNER_RESPONSE placeholder prompt"}"#,
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:01:55Z","model":"gemini-4-neon-high","input_tokens":9427,"cache_read_tokens":0,"output_tokens":357,"thinking":"placeholder"}"#,
+        #"{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-11-23T19:01:58Z","content":"tool output"}"#,
+        #"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"RUNNING","created_at":"2026-11-23T19:02:00Z","model":"gemini-4-neon-high","input_tokens":100,"cache_read_tokens":0,"output_tokens":10}"#,
+        #"{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:02:05Z","model":"gemini-4-neon-high","input_tokens":2575,"cache_read_tokens":7370,"output_tokens":386,"thinking_tokens":120}"#,
+    ].joined(separator: "\n") + "\n"
+
+    private func writeTranscript(_ contents: String = AntigravityHistoryScannerTests.transcript, conversation: String? = nil) throws -> URL {
+        let dir = conversation ?? self.conversation
+        return try temp.write(contents, to: "\(dir)/.system_generated/logs/transcript.jsonl")
+    }
+
+    private func scan(_ checkpoints: ScanCheckpoints = [:]) throws -> ScanResult {
+        try AntigravityHistoryScanner().scan(account, checkpoints: checkpoints, paths: AppPaths(home: home))
+    }
+
+    @Test func eachCompletedPlannerResponseIsOneEvent() throws {
+        _ = try writeTranscript()
+        let events = try scan().events.sorted { $0.timestamp < $1.timestamp }
+
+        #expect(events.count == 2)
+        let first = try #require(events.first)
+        #expect(first.harness == .antigravity)
+        #expect(first.model == "gemini-4-neon-high")
+        #expect(first.project == nil)
+        #expect(first.inputTokens == 9427)
+        #expect(first.cacheReadTokens == 0)
+        #expect(first.outputTokens == 357)
+        #expect(first.reasoningTokens == 0)
+        #expect(first.timestamp == DateParsing.iso8601("2026-11-23T19:01:55Z"))
+
+        let second = try #require(events.last)
+        #expect(second.inputTokens == 2575)
+        #expect(second.cacheReadTokens == 7370)
+        #expect(second.outputTokens == 386)
+        #expect(second.reasoningTokens == 120)
+        #expect(first.dedupeKey != second.dedupeKey)
+    }
+
+    @Test func aRescanFromTheCheckpointReadsOnlyAppendedLines() throws {
+        let file = try writeTranscript()
+        let first = try scan()
+        #expect(try scan(first.checkpoints).events.isEmpty)
+
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((#"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:03:00Z","model":"gemini-4-argon","input_tokens":500,"cache_read_tokens":1000,"output_tokens":90}"# + "\n").utf8))
+        try handle.close()
+
+        let next = try scan(first.checkpoints)
+        #expect(next.events.map(\.model) == ["gemini-4-argon"])
+        #expect(next.events.map(\.inputTokens) == [500])
+        #expect(next.events.map(\.cacheReadTokens) == [1000])
+    }
+
+    @Test func aLineWithoutATrailingNewlineWaitsForTheNextScan() throws {
+        _ = try writeTranscript(#"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:01:55Z","model":"gemini-4-neon-high","input_tokens":100,"output_tokens":20}"#)
+        #expect(try scan().events.isEmpty)
+    }
+
+    @Test func checkpointKeysAndSharedSourceKeyHoldNoPath() throws {
+        _ = try writeTranscript()
+        let keys = try scan().checkpoints.keys
+        #expect(keys.count == 1)
+        #expect(keys.allSatisfy { !$0.contains("/") && $0.count == 64 })
+        let shared = try #require(AntigravityHistoryScanner().sharedSourceKey(for: account, paths: AppPaths(home: home)))
+        #expect(!shared.contains("/") && shared.count == 64)
+    }
+}

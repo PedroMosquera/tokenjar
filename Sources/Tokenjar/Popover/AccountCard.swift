@@ -241,28 +241,36 @@ private struct SnapshotBody: View {
         let moneyRows = snapshot.money.filter { $0 != spend }
         VStack(alignment: .leading, spacing: 10) {
             if !snapshot.windows.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(snapshot.windows) { window in
-                        // Past its reset the money is last month's; the row says "reset, updating" until the next check.
-                        let spend = window.hasReset(now: now) ? nil : spend
-                        WindowRow(
-                            window: window,
-                            severity: Severity.of(window, config: model.config.menuBar, now: now),
-                            pace: Pace.compute(window, now: now),
-                            now: now,
-                            isDimmed: isStale,
-                            amounts: window.id == UsageWindow.spendCapID ? spend.flatMap { line in
-                                line.limit.map { Format.moneyOf(line.amount, of: $0, currency: line.currency) }
-                            } : nil,
-                            caption: window.id == UsageWindow.spendCapID && spend != nil ? Format.spendLimitDetail(window, money: spend, now: now) : nil
-                        )
+                if let groups = WindowPoolGroup.groups(for: snapshot) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(groups) { group in
+                            if group.isIdle {
+                                IdlePoolRow(group: group)
+                            } else {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(group.name)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                    ForEach(group.items) { item in
+                                        windowRow(item.window, displayLabel: item.shortLabel, spend: spend, now: now)
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if let daily = model.dailySpend(for: account, snapshot: snapshot, now: now) {
-                        WindowRow(
-                            window: daily.window, severity: Severity.of(daily.window, config: model.config.menuBar, now: now),
-                            pace: Pace.compute(daily.window, now: now), now: now, isDimmed: isStale,
-                            amounts: Format.dailyAmounts(daily), caption: Format.dailyDetail(daily, now: now)
-                        )
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(snapshot.windows) { window in
+                            windowRow(window, displayLabel: nil, spend: spend, now: now)
+                        }
+                        if let daily = model.dailySpend(for: account, snapshot: snapshot, now: now) {
+                            WindowRow(
+                                window: daily.window, severity: Severity.of(daily.window, config: model.config.menuBar, now: now),
+                                pace: Pace.compute(daily.window, now: now), now: now, isDimmed: isStale,
+                                amounts: Format.dailyAmounts(daily), caption: Format.dailyDetail(daily, now: now)
+                            )
+                        }
                     }
                 }
             }
@@ -323,6 +331,23 @@ private struct SnapshotBody: View {
         }
     }
 
+    private func windowRow(_ window: UsageWindow, displayLabel: String?, spend: MoneyLine?, now: Date) -> some View {
+        // Past its reset the money is last month's; the row says "reset, updating" until the next check.
+        let spend = window.hasReset(now: now) ? nil : spend
+        return WindowRow(
+            window: window,
+            severity: Severity.of(window, config: model.config.menuBar, now: now),
+            pace: Pace.compute(window, now: now),
+            now: now,
+            isDimmed: isStale,
+            displayLabel: displayLabel,
+            amounts: window.id == UsageWindow.spendCapID ? spend.flatMap { line in
+                line.limit.map { Format.moneyOf(line.amount, of: $0, currency: line.currency) }
+            } : nil,
+            caption: window.id == UsageWindow.spendCapID && spend != nil ? Format.spendLimitDetail(window, money: spend, now: now) : nil
+        )
+    }
+
     @ViewBuilder
     private func chart(now: Date, verdict: PaceVerdict?, namesWindow: Bool) -> some View {
         // A window past its reset would chart the cycle that just ended. A spend limit's bar, pace mark and verdict
@@ -349,6 +374,8 @@ struct VerdictLine: View {
     var severity: Severity
     /// Off where the window is already named: a dashboard tile titled with it, or a card with one window.
     var showsWindow = true
+    /// Optional shorter window lead (for example "Week" inside a pool tile already headed "Claude and GPT").
+    var windowLabel: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -366,7 +393,7 @@ struct VerdictLine: View {
     private var message: Text {
         let text = Text(verdict.text)
         guard showsWindow else { return text }
-        return Text("\(Text(Self.windowLead(verdict.window.label)).foregroundStyle(.secondary)) \(text)")
+        return Text("\(Text(Self.windowLead(windowLabel ?? verdict.window.label)).foregroundStyle(.secondary)) \(text)")
     }
 
     /// A card names the verdict's window only when it shows more than one; with one, the row above names it.
@@ -448,6 +475,77 @@ extension View {
     @ViewBuilder
     func spoken(_ label: String?) -> some View {
         if let label { accessibilityLabel(label) } else { accessibilityHidden(true) }
+    }
+}
+
+/// Groups a multi-pool provider's windows (Antigravity) under their shared quota pool name so rows drop repetitive
+/// prefixes ("Gemini · 5-hour" -> "5-hour" under "Gemini") and untouched pools stay compact.
+nonisolated struct WindowPoolGroup: Identifiable, Equatable, Sendable {
+    struct Item: Identifiable, Equatable, Sendable {
+        var window: UsageWindow
+        var shortLabel: String
+        var id: String { window.id }
+    }
+
+    var id: String
+    var name: String
+    var items: [Item]
+
+    /// True when no window in this pool has started yet.
+    var isIdle: Bool { items.allSatisfy(\.window.notStarted) }
+
+    /// Splits `"Gemini · 5-hour"` into `("Gemini", "5-hour")`; nil when the label has no pool prefix.
+    static func split(_ label: String) -> (pool: String, window: String)? {
+        guard let separator = label.range(of: " \u{00B7} ") else { return nil }
+        let pool = String(label[..<separator.lowerBound]).trimmingCharacters(in: .whitespaces)
+        let window = String(label[separator.upperBound...]).trimmingCharacters(in: .whitespaces)
+        guard !pool.isEmpty, !window.isEmpty else { return nil }
+        return (pool, window)
+    }
+
+    /// Pool groups for Antigravity snapshots whose windows carry `"<pool> · <window>"` labels; nil for other providers
+    /// or snapshots without pool-scoped labels.
+    static func groups(for snapshot: UsageSnapshot) -> [WindowPoolGroup]? {
+        guard snapshot.provider == .antigravity, !snapshot.windows.isEmpty else { return nil }
+        var groups: [WindowPoolGroup] = []
+        var indexByPool: [String: Int] = [:]
+        for window in snapshot.windows {
+            guard let parts = split(window.label) else { return nil }
+            let item = Item(window: window, shortLabel: parts.window)
+            if let index = indexByPool[parts.pool] {
+                groups[index].items.append(item)
+            } else {
+                indexByPool[parts.pool] = groups.count
+                groups.append(WindowPoolGroup(id: parts.pool, name: parts.pool, items: [item]))
+            }
+        }
+        return groups.isEmpty ? nil : groups
+    }
+}
+
+/// One compact row for an untouched quota pool, avoiding stacked 0% progress bars in the popover.
+private struct IdlePoolRow: View {
+    var group: WindowPoolGroup
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(group.name)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Text("not started")
+                .foregroundStyle(.tertiary)
+        }
+        .font(.callout)
+        .help(helpText)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(group.name)
+        .accessibilityValue("not started")
+    }
+
+    private var helpText: String {
+        let windows = group.items.map(\.shortLabel).joined(separator: ", ")
+        return "\(group.name) (\(windows)) has not started; it begins with the next request."
     }
 }
 

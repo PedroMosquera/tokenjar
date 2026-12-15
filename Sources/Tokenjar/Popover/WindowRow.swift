@@ -7,6 +7,9 @@ struct WindowRow: View {
     var pace: Pace?
     var now: Date
     var isDimmed = false
+    /// Overrides the visible row title (for example "5-hour" under a pool header), while tooltips and VoiceOver keep
+    /// `window.label`.
+    var displayLabel: String? = nil
     /// Replaces the used % and countdown on the right, for a bar measured in money: "$70 of $200".
     var amounts: String? = nil
     /// A line under the bar; with `amounts`, where the share and the time go.
@@ -17,7 +20,7 @@ struct WindowRow: View {
         let hasReset = window.hasReset(now: now)
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(window.label)
+                Text(displayLabel ?? window.label)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if window.notStarted {

@@ -111,8 +111,9 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable, Hashable {
         case .claude: .claudeCode
         case .codex: .codex
         case .opencodeGo, .opencodeZen: .opencode
+        case .antigravity: .antigravity
         case .kimi: .kimiCode
-        case .antigravity, .copilot, .higgsfield, .devin, .cursor: nil
+        case .copilot, .higgsfield, .devin, .cursor: nil
         }
     }
 }
@@ -121,6 +122,7 @@ public enum Harness: String, Codable, CaseIterable, Sendable, Hashable {
     case claudeCode = "claude-code"
     case codex
     case opencode
+    case antigravity
     case kimiCode = "kimi-code"
 }
 

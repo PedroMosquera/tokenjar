@@ -23,9 +23,28 @@ nonisolated struct DashboardContent: Sendable {
     struct Series: Identifiable, Equatable, Sendable {
         var id: String
         var label: String
+        /// Shorter name for the hover tooltip, without " (peak per cycle)" so long pool labels do not truncate.
+        var tooltipLabel: String
+        /// The chosen window's label on the All-accounts overview (for example "Claude and GPT · Week"), nil on single-account views.
+        var windowLabel: String? = nil
+        /// Pool prefix on single-account multi-pool views (Antigravity), used to filter the limits chart by pool.
+        var poolName: String? = nil
         var colorIndex: Int
         /// One point per cycle (`DashboardMath.sampling`); nothing connects one cycle's peak to the next.
         var peaksOnly = false
+
+        init(
+            id: String, label: String, tooltipLabel: String? = nil, windowLabel: String? = nil, poolName: String? = nil,
+            colorIndex: Int, peaksOnly: Bool = false
+        ) {
+            self.id = id
+            self.label = label
+            self.tooltipLabel = tooltipLabel ?? label
+            self.windowLabel = windowLabel
+            self.poolName = poolName
+            self.colorIndex = colorIndex
+            self.peaksOnly = peaksOnly
+        }
     }
 
     /// What `load` reads, taken from the model on the main actor so the load itself can run anywhere.
@@ -94,6 +113,30 @@ nonisolated struct DashboardContent: Sendable {
     var linePoints: [LimitPoint] { series.filter { !$0.peaksOnly }.flatMap { pointsBySeries[$0.id] ?? [] } }
     var peakPoints: [LimitPoint] { series.filter(\.peaksOnly).flatMap { pointsBySeries[$0.id] ?? [] } }
 
+    /// Distinct pool names in series order, non-empty only on single-account multi-pool pages (Antigravity).
+    var poolNames: [String] {
+        var seen: Set<String> = []
+        return series.compactMap(\.poolName).filter { seen.insert($0).inserted }
+    }
+
+    /// Limits chart content narrowed to one pool, re-indexing its series colors from 0 so even a 7th pool gets
+    /// primary palette colors instead of gray.
+    func filtered(pool: String?) -> DashboardContent {
+        guard let pool else { return self }
+        let kept = series.filter { $0.poolName == pool }
+        guard !kept.isEmpty else { return self }
+        var copy = self
+        copy.series = kept.enumerated().map { index, item in
+            var item = item
+            item.colorIndex = index
+            return item
+        }
+        let ids = Set(kept.map(\.id))
+        copy.pointsBySeries = pointsBySeries.filter { ids.contains($0.key) }
+        copy.resets = resets.filter { ids.contains($0.seriesID) }
+        return copy
+    }
+
     static let spendGroupLimit = 6
     static let projectLimit = 8
     /// Past this many resets in view a window's markers become a fence (a 5-hour window over 30 days), so they are dropped.
@@ -144,17 +187,18 @@ nonisolated struct DashboardContent: Sendable {
         // A day before the range shows whether history reaches back to its start, or begins inside it.
         let rangeStart = range == .day ? input.now.addingTimeInterval(-range.duration) : periods.firstDay(of: range)
         let lookback = rangeStart.addingTimeInterval(-86_400)
-        var wanted: [(id: String, label: String, colorIndex: Int, accountID: String, window: UsageWindow)] = []
+        var wanted: [(id: String, label: String, windowLabel: String?, poolName: String?, colorIndex: Int, accountID: String, window: UsageWindow)] = []
         if let account = input.account {
             let windows = snapshots[account.id]?.windows ?? []
             for (index, window) in windows.enumerated() {
-                wanted.append((window.id, window.label, index, account.id, window))
+                let poolName = account.provider == .antigravity ? WindowPoolGroup.split(window.label)?.pool : nil
+                wanted.append((window.id, window.label, nil, poolName, index, account.id, window))
             }
         } else {
             for account in accounts {
                 guard let snapshot = snapshots[account.id], let window = DashboardMath.overviewWindow(of: snapshot, range: range),
                       let slot = slots[account.id] else { continue }
-                wanted.append((account.id, names[account.id] ?? account.id, slot, account.id, window))
+                wanted.append((account.id, names[account.id] ?? account.id, window.label, nil, slot, account.id, window))
             }
         }
         if let account = input.account, let money = snapshots[account.id]?.spendLimitMoney, let limit = money.limit {
@@ -189,7 +233,10 @@ nonisolated struct DashboardContent: Sendable {
             guard let first = points.first else { continue }
             reachesBack = reachesBack || loaded.count > samples.count
             earliest = min(earliest ?? first.date, first.date)
-            content.series.append(Series(id: entry.id, label: label, colorIndex: entry.colorIndex, peaksOnly: sampling.peaksOnly))
+            content.series.append(Series(
+                id: entry.id, label: label, tooltipLabel: entry.label, windowLabel: entry.windowLabel, poolName: entry.poolName,
+                colorIndex: entry.colorIndex, peaksOnly: sampling.peaksOnly
+            ))
             content.pointsBySeries[entry.id] = points
             let resets = DashboardMath.resets(in: samples)
             if resets.count <= resetMarkerLimit {

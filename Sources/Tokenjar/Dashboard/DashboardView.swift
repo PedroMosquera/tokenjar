@@ -7,11 +7,23 @@ struct DashboardView: View {
     private let rangeState: State<DashboardRange>
     private let splitState: State<DailySplit>
     private let weeklySpendState = State(initialValue: false)
+    private let poolFilterState = State<String?>(initialValue: nil)
     private let contentState = State(initialValue: DashboardContent())
 
     init(range: DashboardRange = .week, split: DailySplit = .cost(.model)) {
         rangeState = State(initialValue: range)
         splitState = State(initialValue: split)
+    }
+
+    /// Balanced grid columns for window tiles: at least 3 so 1 to 2 windows do not stretch across the page, and 3 for
+    /// 5 to 6 windows so 5 windows sit 3 + 2 instead of leaving a lone tile on a second row.
+    static func windowTileColumns(count: Int) -> Int {
+        switch count {
+        case ...3: 3
+        case 4: 4
+        case 5...6: 3
+        default: 4
+        }
     }
 
     /// Reads no clock: the pieces that count down are subviews that read `model.now`, so a tick does not rebuild the page.
@@ -30,13 +42,16 @@ struct DashboardView: View {
                 DashboardDetail(
                     account: account, accounts: accounts, content: contentState.wrappedValue,
                     range: rangeState.projectedValue, splitSelection: splitState.projectedValue,
-                    weeklySpend: weeklySpendState.projectedValue
+                    weeklySpend: weeklySpendState.projectedValue, poolFilter: poolFilterState.projectedValue
                 )
                 .padding(20)
                 .opacity(DashboardLoadKey.dims(shown: contentState.wrappedValue.key, wanted: key) ? 0.6 : 1)
             }
         }
         .frame(minWidth: 760, minHeight: 520)
+        .onChange(of: account?.id) { _, _ in
+            poolFilterState.wrappedValue = nil
+        }
         .task(id: key) {
             let input = DashboardContent.Input(model: model, accounts: accounts, account: account, range: range, now: model.now, key: key)
             let loaded = await Task.detached(priority: .userInitiated) { DashboardContent.load(input) }.value
@@ -56,10 +71,11 @@ private struct DashboardDetail: View {
     var rangeBinding: Binding<DashboardRange>
     var splitSelection: Binding<DailySplit>
     var weeklySpend: Binding<Bool>
+    var poolFilter: Binding<String?>
 
     init(
         account: AccountConfig?, accounts: [AccountConfig], content: DashboardContent, range: Binding<DashboardRange>,
-        splitSelection: Binding<DailySplit>, weeklySpend: Binding<Bool>
+        splitSelection: Binding<DailySplit>, weeklySpend: Binding<Bool>, poolFilter: Binding<String?>
     ) {
         self.account = account
         self.accounts = accounts
@@ -67,6 +83,7 @@ private struct DashboardDetail: View {
         self.rangeBinding = range
         self.splitSelection = splitSelection
         self.weeklySpend = weeklySpend
+        self.poolFilter = poolFilter
     }
 
     private var range: DashboardRange { rangeBinding.wrappedValue }
@@ -226,21 +243,38 @@ private struct DashboardDetail: View {
 
     @ViewBuilder
     private func windowTiles(_ account: AccountConfig) -> some View {
-        let windows = model.status(for: account).snapshot?.windows ?? []
-        if !windows.isEmpty {
-            // At least three columns, so one or two windows do not stretch into bars as wide as the page.
-            let columns = max(3, min(windows.count, 4))
-            // Grid rather than LazyVGrid, so a tile whose verdict wraps does not leave its neighbours shorter.
+        if let snapshot = model.status(for: account).snapshot, let groups = WindowPoolGroup.groups(for: snapshot) {
+            let columns = DashboardView.windowTileColumns(count: groups.count)
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                ForEach(Array(stride(from: 0, to: windows.count, by: columns)), id: \.self) { start in
-                    let row = windows[start..<min(start + columns, windows.count)]
+                ForEach(Array(stride(from: 0, to: groups.count, by: columns)), id: \.self) { start in
+                    let row = groups[start..<min(start + columns, groups.count)]
                     GridRow {
-                        ForEach(row) { window in
-                            WindowTile(window: window)
-                                .frame(maxWidth: windows.count == 1 ? 340 : .infinity, alignment: .leading)
+                        ForEach(row) { group in
+                            PoolWindowTile(group: group)
+                                .frame(maxWidth: groups.count == 1 ? 340 : .infinity, alignment: .leading)
                         }
                         ForEach(row.count..<columns, id: \.self) { _ in
                             Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        }
+                    }
+                }
+            }
+        } else {
+            let windows = model.status(for: account).snapshot?.windows ?? []
+            if !windows.isEmpty {
+                let columns = DashboardView.windowTileColumns(count: windows.count)
+                // Grid rather than LazyVGrid, so a tile whose verdict wraps does not leave its neighbours shorter.
+                Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                    ForEach(Array(stride(from: 0, to: windows.count, by: columns)), id: \.self) { start in
+                        let row = windows[start..<min(start + columns, windows.count)]
+                        GridRow {
+                            ForEach(row) { window in
+                                WindowTile(window: window)
+                                    .frame(maxWidth: windows.count == 1 ? 340 : .infinity, alignment: .leading)
+                            }
+                            ForEach(row.count..<columns, id: \.self) { _ in
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                            }
                         }
                     }
                 }
@@ -250,11 +284,30 @@ private struct DashboardDetail: View {
 
     // MARK: Sections
 
+    private var activePoolFilter: String? {
+        guard let selected = poolFilter.wrappedValue, content.poolNames.contains(selected) else { return nil }
+        return selected
+    }
+
     private var limitsCard: some View {
-        DashboardCard(
+        let filteredContent = content.filtered(pool: activePoolFilter)
+        return DashboardCard(
             title: "Limits over time",
             subtitle: limitsSubtitle
         ) {
+            if content.poolNames.count > 1, limitsEmptyMessage == nil {
+                Picker("Pool", selection: Binding(get: { activePoolFilter }, set: { poolFilter.wrappedValue = $0 })) {
+                    Text("All pools").tag(String?.none)
+                    ForEach(content.poolNames, id: \.self) { pool in
+                        Text(pool).tag(String?.some(pool))
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .help("Filter the limits chart by quota pool")
+            }
+        } content: {
             Group {
                 // Until the first load lands there is no domain to draw, only axis labels piled in one place.
                 if content.key == nil {
@@ -262,7 +315,7 @@ private struct DashboardDetail: View {
                 } else if let message = limitsEmptyMessage {
                     DashboardEmptyState(systemImage: "chart.line.uptrend.xyaxis", message: message)
                 } else {
-                    LimitsChart(content: content, range: range, warnAt: model.config.menuBar.warnAt, criticalAt: model.config.menuBar.criticalAt)
+                    LimitsChart(content: filteredContent, range: range, warnAt: model.config.menuBar.warnAt, criticalAt: model.config.menuBar.criticalAt)
                         .equatable()
                 }
             }
@@ -612,6 +665,83 @@ private struct WindowTile: View {
         if window.notStarted { return "not started" }
         guard let countdown = Format.countdown(to: window.resetsAt, now: now) else { return "no reset time" }
         return "resets in \(countdown)"
+    }
+}
+
+/// One tile per quota pool on multi-pool accounts (Antigravity), pairing the pool's 5-hour and weekly bars inside one card.
+private struct PoolWindowTile: View {
+    @Environment(AppModel.self) private var model
+    var group: WindowPoolGroup
+
+    private var config: MenuBarConfig { model.config.menuBar }
+    private var now: Date { model.now }
+
+    var body: some View {
+        let verdict = PaceVerdict.make(windows: group.items.map(\.window), config: config, now: now)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(group.name)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            ForEach(group.items) { item in
+                let window = item.window
+                let severity = Severity.of(window, config: config, now: now)
+                let hasReset = !window.notStarted && window.hasReset(now: now)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(item.shortLabel)
+                            .font(.callout)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if window.notStarted {
+                            Text("not started")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if hasReset {
+                            Text("reset, updating")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            HStack(spacing: 0) {
+                                Text(Format.percent(window.usedPercent))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(severity == .ok ? Color.primary : severity.color)
+                                if let countdown = Format.countdown(to: window.resetsAt, now: now) {
+                                    Text(" · \(countdown)")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .font(.callout)
+                            .monospacedDigit()
+                        }
+                    }
+                    UsageBar(
+                        fraction: window.notStarted || hasReset ? 0 : window.usedPercent / 100,
+                        paceFraction: hasReset ? nil : Pace.compute(window, now: now).map { $0.expectedPercent / 100 },
+                        tint: severity.color
+                    )
+                }
+                .help(WindowTileText.help(window, now: now))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(window.label)
+                .accessibilityValue(WindowTileText.accessibilityValue(window, config: config, now: now))
+            }
+            if let verdict, case .exhausted = verdict.kind {
+                EmptyView()
+            } else if let verdict {
+                let shortLead = group.items.first { $0.window.id == verdict.window.id }?.shortLabel
+                VerdictLine(
+                    verdict: verdict, severity: verdict.severity(config: config, now: now),
+                    showsWindow: group.items.filter { !$0.window.notStarted }.count > 1,
+                    windowLabel: shortLead
+                )
+                .font(.caption)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dashboardSurface()
     }
 }
 

@@ -922,6 +922,42 @@ struct BurnUpChartTests {
         let pooled = window("claude-and-gpt:weekly", "Claude and GPT · Week", used: 71, minutes: 10_080, resetIn: 4 * 86_400)
         #expect(BurnUpChart.chartWindow(in: [gemini, pooled], verdictWindowID: "claude-and-gpt:weekly")?.id == "claude-and-gpt:weekly")
     }
+
+    @Test func equalLengthPoolsPickTheBusiestOneWhenNoLongVerdictWins() {
+        let idleStarted = window("gemini:weekly", "Gemini · Week", used: 0, minutes: 10_080, resetIn: 6 * 86_400)
+        let busy = window("claude-and-gpt:weekly", "Claude and GPT · Week", used: 45, minutes: 10_080, resetIn: 6 * 86_400)
+        let short = window("claude-and-gpt:session", "Claude and GPT · 5-hour", used: 80, minutes: 300, resetIn: 1_800)
+        #expect(BurnUpChart.chartWindow(in: [idleStarted, busy, short], verdictWindowID: "claude-and-gpt:session")?.id == "claude-and-gpt:weekly")
+        #expect(BurnUpChart.chartWindow(in: [idleStarted, busy])?.id == "claude-and-gpt:weekly")
+    }
+}
+
+@MainActor
+struct WindowPoolGroupTests {
+    @Test func groupsAntigravityWindowsByPoolAndMarksIdlePools() throws {
+        let agy = UsageSnapshot(accountID: "agy", provider: .antigravity, windows: [
+            window("gemini:session", "Gemini · 5-hour", used: 0, minutes: 300, resetIn: 300 * 60, notStarted: true),
+            window("gemini:weekly", "Gemini · Week", used: 18, minutes: 10_080, resetIn: 3 * 86_400),
+            window("claude-and-gpt:session", "Claude and GPT · 5-hour", used: 60, minutes: 300, resetIn: 2 * 3_600),
+            window("claude-and-gpt:weekly", "Claude and GPT · Week", used: 0, minutes: 10_080, resetIn: 7 * 86_400, notStarted: true),
+            window("gemini-4-argon:weekly", "Gemini 4 Argon · Week", used: 0, minutes: 10_080, resetIn: 7 * 86_400, notStarted: true),
+        ], fetchedAt: now, source: "agy CLI")
+
+        let groups = try #require(WindowPoolGroup.groups(for: agy))
+        #expect(groups.map(\.name) == ["Gemini", "Claude and GPT", "Gemini 4 Argon"])
+        #expect(groups.map(\.isIdle) == [false, false, true])
+        #expect(groups[0].items.map(\.shortLabel) == ["5-hour", "Week"])
+        #expect(groups[1].items.map(\.shortLabel) == ["5-hour", "Week"])
+        #expect(groups[2].items.map(\.shortLabel) == ["Week"])
+    }
+
+    @Test func nonAntigravitySnapshotsStayFlat() {
+        let claude = snapshot("claude", [
+            window("session", "5-hour", used: 20, resetIn: 3_600),
+            window("weekly:Fable", "Week · Fable", used: 10, minutes: 10_080, resetIn: 86_400),
+        ])
+        #expect(WindowPoolGroup.groups(for: claude) == nil)
+    }
 }
 
 @MainActor

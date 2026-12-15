@@ -297,6 +297,16 @@ struct TileRowsLayoutTests {
         #expect(layout.rows(width: 600, count: 3) == [0..<3])
         #expect(layout.rows(width: 2_000, count: 7) == [0..<7])
     }
+
+    @MainActor
+    @Test func windowTileColumnsAvoidAnOrphanFifthTile() {
+        #expect(DashboardView.windowTileColumns(count: 1) == 3)
+        #expect(DashboardView.windowTileColumns(count: 3) == 3)
+        #expect(DashboardView.windowTileColumns(count: 4) == 4)
+        #expect(DashboardView.windowTileColumns(count: 5) == 3)
+        #expect(DashboardView.windowTileColumns(count: 6) == 3)
+        #expect(DashboardView.windowTileColumns(count: 7) == 4)
+    }
 }
 
 struct CostTileHelpTests {

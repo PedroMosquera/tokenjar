@@ -10,9 +10,9 @@ struct LimitsChart: View, Equatable {
     var warnAt: Int
     var criticalAt: Int
 
-    /// Content is only ever rebuilt for a new key, so the key stands in for comparing every point.
+    /// Content is only ever rebuilt for a new key or pool filter, so key plus series stands in for comparing every point.
     static func == (a: LimitsChart, b: LimitsChart) -> Bool {
-        a.content.key == b.content.key && a.range == b.range && a.warnAt == b.warnAt && a.criticalAt == b.criticalAt
+        a.content.key == b.content.key && a.content.series == b.content.series && a.range == b.range && a.warnAt == b.warnAt && a.criticalAt == b.criticalAt
     }
 
     /// Explicit State storage: the SDK's @State is a macro whose plugin ships only with Xcode.
@@ -136,18 +136,27 @@ struct LimitsChart: View, Equatable {
                 .foregroundStyle(.secondary)
             ForEach(content.series) { series in
                 if let point = Self.latest(content.pointsBySeries[series.id] ?? [], atOrBefore: date) {
-                    HStack(spacing: 6) {
-                        Circle().fill(DashboardPalette.series(series.colorIndex)).frame(width: 7, height: 7)
-                        Text(series.label).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(Format.percent(point.usedPercent)).monospacedDigit()
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 6) {
+                            Circle().fill(DashboardPalette.series(series.colorIndex)).frame(width: 7, height: 7)
+                            Text(series.tooltipLabel).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(Format.percent(point.usedPercent)).monospacedDigit()
+                        }
+                        .font(.caption)
+                        if let windowLabel = series.windowLabel {
+                            Text(windowLabel)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .padding(.leading, 13)
+                        }
                     }
-                    .font(.caption)
                 }
             }
         }
         .padding(8)
-        .frame(width: 210)
+        .frame(minWidth: 210, maxWidth: 280)
         .background(RoundedRectangle(cornerRadius: 8).fill(.regularMaterial))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
     }

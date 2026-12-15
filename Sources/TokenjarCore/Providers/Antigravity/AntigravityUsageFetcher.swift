@@ -4,12 +4,42 @@ import Foundation
 /// this never reads its token files or Keychain items and never talks to the Antigravity app.
 public struct AntigravityUsageFetcher: UsageFetcher {
     static let minimumVersion = [1, 1, 11]
+    static let minimumVersionString = minimumVersion.map(String.init).joined(separator: ".")
     /// What a check runs, shared with `--capture antigravity` so a capture sends agy exactly what the app sends.
     static let versionCommand = (arguments: ["--version"], timeout: TimeInterval(15), outputLimit: 64 * 1024)
     static let usageCommand = (arguments: ["-p", "/usage", "--output-format", "json"], timeout: TimeInterval(100), outputLimit: 1 << 20)
     public static let modelTurnMessage = "Antigravity ran /usage as a prompt, which spends quota. Checks for this account are paused until agy updates or you click Try Once More."
 
-    public init() {}
+    /// Remembers supported `agy` versions keyed by the binary's fingerprint (resolved path, size and mtime), so repeat
+    /// polls skip spawning `agy --version` until the binary changes. Only supported versions are cached.
+    final class VersionCache: @unchecked Sendable {
+        static let shared = VersionCache()
+
+        private let lock = NSLock()
+        private var versions: [String: [Int]] = [:]
+
+        func version(for fingerprint: String) -> [Int]? {
+            lock.lock()
+            defer { lock.unlock() }
+            return versions[fingerprint]
+        }
+
+        func store(_ version: [Int], for fingerprint: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            versions[fingerprint] = version
+        }
+    }
+
+    private let versionCache: VersionCache?
+
+    public init() {
+        self.versionCache = .shared
+    }
+
+    init(versionCache: VersionCache?) {
+        self.versionCache = versionCache
+    }
 
     public func fetch(_ account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot {
         guard let agy = context.cli.locate("agy") else { throw FetchError.cliNotFound("agy") }
@@ -17,17 +47,24 @@ public struct AntigravityUsageFetcher: UsageFetcher {
         let probe = context.paths.probeDirectory
         _ = try? context.paths.createProbeDirectory()
 
-        let versionRun = try await context.process.run(
-            agy, arguments: Self.versionCommand.arguments, environment: environment, currentDirectory: probe,
-            stdin: nil, timeout: Self.versionCommand.timeout, outputLimit: Self.versionCommand.outputLimit
-        )
-        if versionRun.timedOut { throw FetchError.timeout }
-        // agy before 1.1.11 has no non-interactive slash commands and can send "/usage" to the model as a
-        // prompt, which spends quota. A failed or unreadable version check is refused for the same reason.
-        guard versionRun.exitCode == 0, let version = Self.version(in: Self.text(versionRun.stdout)) else {
-            throw FetchError.unsupported("Could not read the agy version")
+        let fingerprint = CLILocator.binaryFingerprint(of: agy)
+        let cachedVersion = fingerprint.flatMap { versionCache?.version(for: $0) }
+        if cachedVersion == nil {
+            let versionRun = try await context.process.run(
+                agy, arguments: Self.versionCommand.arguments, environment: environment, currentDirectory: probe,
+                stdin: nil, timeout: Self.versionCommand.timeout, outputLimit: Self.versionCommand.outputLimit
+            )
+            if versionRun.timedOut { throw FetchError.timeout }
+            // agy before 1.1.11 has no non-interactive slash commands and can send "/usage" to the model as a
+            // prompt, which spends quota. A failed or unreadable version check is refused for the same reason.
+            guard versionRun.exitCode == 0, let version = Self.version(in: Self.text(versionRun.stdout)) else {
+                throw FetchError.unsupported("Could not read the agy version")
+            }
+            guard Self.isSupported(version) else {
+                throw FetchError.cliTooOld(name: "agy", minimum: Self.minimumVersionString)
+            }
+            if let fingerprint { versionCache?.store(version, for: fingerprint) }
         }
-        guard Self.isSupported(version) else { throw FetchError.unsupported("Update agy to 1.1.11 or later") }
 
         let usageRun = try await context.process.run(
             agy, arguments: Self.usageCommand.arguments, environment: environment,
@@ -35,7 +72,9 @@ public struct AntigravityUsageFetcher: UsageFetcher {
         )
         if usageRun.timedOut { throw FetchError.timeout }
         guard usageRun.exitCode == 0 else {
-            if Self.mentionsSignIn(Self.text(usageRun.stdout + usageRun.stderr)) { throw FetchError.notSignedIn }
+            let combined = Self.text(usageRun.stdout + usageRun.stderr)
+            if Self.mentionsSignIn(combined) { throw FetchError.notSignedIn }
+            if Self.mentionsNetworkFailure(combined) { throw FetchError.network("agy could not reach Antigravity") }
             throw FetchError.parse("agy exited with status \(usageRun.exitCode)")
         }
         let now = context.now()
@@ -74,6 +113,7 @@ extension AntigravityUsageFetcher {
         guard let groups = firstValue(forKey: "groups", in: root, as: [[String: Any]].self) else {
             if let error = firstValue(forKey: "error", in: root, as: Any.self).flatMap(errorText) {
                 if mentionsSignIn(error) { throw FetchError.notSignedIn }
+                if mentionsNetworkFailure(error) { throw FetchError.network("agy could not reach Antigravity") }
                 throw FetchError.parse("agy /usage reported an error")
             }
             if let message = firstValue(forKey: "data", in: root, as: [String: Any].self)?["message"] as? String, !message.isEmpty {
@@ -91,7 +131,8 @@ extension AntigravityUsageFetcher {
                 unrecognized += 1
                 continue
             }
-            for bucket in buckets {
+            var groupWindows: [(offset: Int, window: UsageWindow)] = []
+            for (bucketOffset, bucket) in buckets.enumerated() {
                 if bucket["disabled"] as? Bool == true { continue }
                 guard let rawWindow = string(bucket, "window", "windowId", "window_id", "period"),
                       let kind = windowKind(rawWindow),
@@ -102,13 +143,21 @@ extension AntigravityUsageFetcher {
                 }
                 let id = "\(slug(pool)):\(kind.id)"
                 guard seen.insert(id).inserted else { continue }
-                let used = (1 - remaining) * 100
+                let used = min(100, max(0, (1 - remaining) * 100))
                 let resetsAt = date(bucket, "reset_time", "resetTime", "resetsAt", "resets_at")
-                windows.append(UsageWindow(
+                groupWindows.append((bucketOffset, UsageWindow(
                     id: id, label: "\(pool) · \(kind.label)", usedPercent: used, windowMinutes: kind.minutes, resetsAt: resetsAt,
                     notStarted: UsageWindow.isNotStarted(usedPercent: used, windowMinutes: kind.minutes, resetsAt: resetsAt, now: now)
-                ))
+                )))
             }
+            // Shorter windows first within each pool (5-hour before Week), matching every other provider, while keeping
+            // group order and breaking ties by original bucket order.
+            groupWindows.sort { a, b in
+                let aMinutes = a.window.windowMinutes ?? Int.max
+                let bMinutes = b.window.windowMinutes ?? Int.max
+                return aMinutes != bMinutes ? aMinutes < bMinutes : a.offset < b.offset
+            }
+            windows.append(contentsOf: groupWindows.map(\.window))
         }
         if windows.isEmpty, unrecognized > 0 { throw FetchError.parse("agy /usage buckets not recognized") }
         return windows
@@ -138,6 +187,15 @@ extension AntigravityUsageFetcher {
     static func mentionsSignIn(_ text: String) -> Bool {
         let lower = text.lowercased()
         return ["sign in", "sign-in", "signed in", "log in", "logged in", "login", "authenticat"].contains { lower.contains($0) }
+    }
+
+    static func mentionsNetworkFailure(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return [
+            "dial tcp", "no such host", "i/o timeout", "timeout exceeded", "connection refused", "connection reset",
+            "network is unreachable", "tls handshake", "could not resolve host", "econnrefused", "econnreset",
+            "etimedout", "enotfound", "fetch failed", "unexpected eof", ": eof",
+        ].contains { lower.contains($0) } || lower.trimmingCharacters(in: .whitespacesAndNewlines) == "eof"
     }
 
     private static func jsonRoot(_ data: Data) -> Any? {

@@ -17,7 +17,7 @@ struct AboutSettingsPane: View {
     static let runs = [
         Item(what: "claude -p /usage --output-format stream-json", why: "Claude limits. Hooks and MCP off, no session saved, run from an empty private folder. Uses no tokens."),
         Item(what: "codex -s read-only -a never app-server", why: "Codex limits. Read-only sandbox, never asks for approval. Sends only initialize and account/rateLimits/read."),
-        Item(what: "agy --version", why: "Checks agy is 1.1.11 or later before asking for usage, since older versions could send /\u{2060}usage to the model."),
+        Item(what: "agy --version", why: "Checks agy is 1.1.11 or later before asking for usage, since older versions could send /\u{2060}usage to the model. Cached per binary fingerprint until agy changes."),
         Item(what: "agy -p /usage --output-format json", why: "Antigravity limits."),
         Item(what: "gh api --method GET copilot_internal/user --jq <filter>", why: "GitHub Copilot limits, through your own gh login: gh sends this GET to api.github.com with its own token. The filter keeps only the plan, the reset date and the quota numbers. gh's telemetry and update check are off for it."),
         Item(what: "higgsfield account status --json", why: "Higgsfield credits, through your own higgsfield login. The CLI asks its own server with its own token. Its answer also holds your email, which Tokenjar discards. Its telemetry switches are set."),
@@ -40,6 +40,7 @@ struct AboutSettingsPane: View {
         Item(what: "Cursor.app and its Application Support folder", why: "Only whether one exists, at first run and when you click Import from CodexBar, to offer a Cursor account. Never opened: the folder holds Cursor's login."),
         Item(what: "~/.local/share/opencode/auth.json", why: "The opencode-go or opencode API key, or the entry the account names, for the OpenCode Go request below. At first run and on Import from CodexBar, only which entries exist. Or $XDG_DATA_HOME/opencode, or the account's profile folder."),
         Item(what: "~/.local/share/opencode/opencode.db", why: "Read-only: cost and token counts per model. Same folder as auth.json."),
+        Item(what: "~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl", why: "Read-only: token counts, model ids and timestamps from Antigravity CLI transcripts. Prompt, thinking, reply and tool-call fields are never decoded."),
         Item(what: "~/.config/higgsfield", why: "Only whether the folder exists, to hide a Higgsfield account on a Mac without its login. Never opened: it holds that login."),
         Item(what: "~/.kimi-code/sessions/*/*/agents/*/wire.jsonl", why: "Read-only: token counts per model from Kimi Code's session logs. Each session's state.json is read for its working folder only, never its title or prompt. Or $KIMI_CODE_HOME, given as the account's profile folder."),
         Item(what: "~/.config/tokenjar/", why: "config.json, config.local.json and pricing.json."),

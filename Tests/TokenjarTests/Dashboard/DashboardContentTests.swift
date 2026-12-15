@@ -98,6 +98,7 @@ struct DashboardContentLoadTests {
     @Test func allAccountsDrawsReadableWindowsInStableColorsUnderShortNames() {
         let content = load(model(), range: .month)
         #expect(content.series.map(\.label) == ["Claude · Work", "OpenCode Go", "Antigravity · Google"])
+        #expect(content.series.map(\.windowLabel) == ["weekly", "weekly", "gemini:weekly"])
         #expect(content.series.map(\.colorIndex) == [0, 1, 2])
         #expect(content.series.allSatisfy { !$0.peaksOnly })
         #expect(content.pointsBySeries["claude-work"]?.last?.usedPercent == 70)
@@ -165,6 +166,33 @@ struct DashboardContentLoadTests {
         let content = load(model, account: model.accounts.first, range: .month)
         #expect(content.series.map(\.id) == ["session", "weekly"])
         #expect(content.series.map(\.peaksOnly) == [true, false])
+        #expect(content.series.map(\.tooltipLabel) == ["session", "weekly"])
+    }
+
+    @Test func antigravityLimitsFilterByPoolAndReassignColors() throws {
+        let model = AppModel()
+        model.previewMode = true
+        model.now = now
+        let agy = AccountConfig(id: "antigravity", provider: .antigravity, label: "Google")
+        model.config = AppConfig(accounts: [agy])
+        let windows = [
+            UsageWindow(id: "gemini:session", label: "Gemini · 5-hour", usedPercent: 20, windowMinutes: 300, resetsAt: now.addingTimeInterval(3_600)),
+            UsageWindow(id: "gemini:weekly", label: "Gemini · Week", usedPercent: 38, windowMinutes: 10_080, resetsAt: now.addingTimeInterval(4 * 86_400)),
+            UsageWindow(id: "claude-and-gpt:weekly", label: "Claude and GPT · Week", usedPercent: 71, windowMinutes: 10_080, resetsAt: now.addingTimeInterval(4 * 86_400)),
+        ]
+        model.statuses[agy.id] = AccountStatus(snapshot: UsageSnapshot(accountID: agy.id, provider: .antigravity, windows: windows, fetchedAt: now, source: "agy CLI"))
+        let store = InMemoryUsageStore()
+        for w in windows {
+            store.addSamples([WindowSample(accountID: agy.id, windowID: w.id, timestamp: now.addingTimeInterval(-1_800), usedPercent: w.usedPercent, resetsAt: w.resetsAt)])
+        }
+        model.store = store
+
+        let full = load(model, account: agy, range: .week)
+        #expect(full.poolNames == ["Gemini", "Claude and GPT"])
+        let claudeOnly = full.filtered(pool: "Claude and GPT")
+        #expect(claudeOnly.series.map(\.id) == ["claude-and-gpt:weekly"])
+        #expect(claudeOnly.series.map(\.colorIndex) == [0])
+        #expect(claudeOnly.series.map(\.tooltipLabel) == ["Claude and GPT · Week"])
     }
 
     @Test func oneAccountGetsWhatAPercentOfItsWeekBoughtAndAllGetsNothing() throws {
@@ -201,13 +229,16 @@ struct DashboardDimTests {
 
 struct DashboardSectionsTests {
     private let antigravity = AccountConfig(id: "agy", provider: .antigravity, label: "Google")
+    private let copilot = AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")
     private let zen = AccountConfig(id: "zen", provider: .opencodeZen, label: "Zen")
     private let go = AccountConfig(id: "go", provider: .opencodeGo, label: "Go")
     private let claude = AccountConfig(id: "claude", provider: .claude, label: "Work")
 
     @Test func anAccountWithoutLocalLogsSkipsTheHistoryCards() {
-        let status = AccountStatus(snapshot: snapshot("agy", [window("w", used: 1, minutes: 10_080, resetIn: 86_400)]))
-        #expect(DashboardSections.make(account: antigravity, accounts: [antigravity, claude], status: status) == DashboardSections(history: false, limits: true))
+        let status = AccountStatus(snapshot: snapshot("copilot", provider: .copilot, [window("w", used: 1, minutes: 10_080, resetIn: 86_400)]))
+        #expect(DashboardSections.make(account: copilot, accounts: [copilot, claude], status: status) == DashboardSections(history: false, limits: true))
+        let agyStatus = AccountStatus(snapshot: snapshot("agy", provider: .antigravity, [window("w", used: 1, minutes: 10_080, resetIn: 86_400)]))
+        #expect(DashboardSections.make(account: antigravity, accounts: [antigravity, claude], status: agyStatus) == DashboardSections(history: true, limits: true))
     }
 
     @Test func aSpendOnlyAccountSkipsTheLimitsCard() {
@@ -274,8 +305,8 @@ struct DashboardSectionsTests {
     }
 
     @Test func allAccountsKeepsHistoryWhenAnyAccountHasLogs() {
-        #expect(DashboardSections.make(account: nil, accounts: [antigravity, claude], status: nil) == DashboardSections(history: true, limits: true))
-        #expect(DashboardSections.make(account: nil, accounts: [antigravity], status: nil) == DashboardSections(history: false, limits: true))
+        #expect(DashboardSections.make(account: nil, accounts: [copilot, claude], status: nil) == DashboardSections(history: true, limits: true))
+        #expect(DashboardSections.make(account: nil, accounts: [copilot], status: nil) == DashboardSections(history: false, limits: true))
     }
 
     @Test func aFailedCheckReadsAsOneSentence() {

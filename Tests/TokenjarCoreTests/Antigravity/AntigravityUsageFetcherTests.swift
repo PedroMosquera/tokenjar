@@ -48,16 +48,41 @@ final class AntigravityUsageFetcherTests {
     }
 
     @Test(arguments: [
-        (output("agy 1.1.10"), "Update agy to 1.1.11 or later"),
-        (output("Node.js v22.3.0\nagy 1.0.4\n"), "Update agy to 1.1.11 or later"),
-        (output("agy (dev build)"), "Could not read the agy version"),
-        (output("", stderr: "agy 1.2.0\n"), "Could not read the agy version"),
-        (output("agy 1.2.0\n", stderr: "error: unknown option '--version' (see docs v2.0)\n", exitCode: 2), "Could not read the agy version"),
+        (output("agy 1.1.10"), FetchError.cliTooOld(name: "agy", minimum: "1.1.11")),
+        (output("Node.js v22.3.0\nagy 1.0.4\n"), .cliTooOld(name: "agy", minimum: "1.1.11")),
+        (output("agy (dev build)"), .unsupported("Could not read the agy version")),
+        (output("", stderr: "agy 1.2.0\n"), .unsupported("Could not read the agy version")),
+        (output("agy 1.2.0\n", stderr: "error: unknown option '--version' (see docs v2.0)\n", exitCode: 2), .unsupported("Could not read the agy version")),
     ])
-    func refusesOldOrUnknownVersionsBeforeAskingForUsage(version: ProcessResult, message: String) async throws {
+    func refusesOldOrUnknownVersionsBeforeAskingForUsage(version: ProcessResult, expected: FetchError) async throws {
         let runner = try agy(version: version, usage: output(fixtureText("Antigravity/usage-snake.json")))
-        await #expect(throws: FetchError.unsupported(message)) { try await self.fetch(runner) }
+        await #expect(throws: expected) { try await self.fetch(runner) }
         #expect(runner.calls.map(\.arguments) == [["--version"]])
+    }
+
+    @Test func cachesSupportedVersionUntilTheBinaryChanges() async throws {
+        let cache = AntigravityUsageFetcher.VersionCache()
+        let usage = output(try fixtureText("Antigravity/usage-snake.json"))
+        let runner = agy(version: output("agy 1.5.15"), usage: usage)
+        let context = try context(runner)
+        let fetcher = AntigravityUsageFetcher(versionCache: cache)
+
+        _ = try await fetcher.fetch(account, context: context)
+        _ = try await fetcher.fetch(account, context: context)
+        #expect(runner.calls.map(\.arguments) == [
+            ["--version"], ["-p", "/usage", "--output-format", "json"],
+            ["-p", "/usage", "--output-format", "json"],
+        ])
+
+        // Rewriting the binary changes its size and fingerprint, so the next check re-verifies --version.
+        let binary = home.appending(path: "bin/agy")
+        try Data("#!/bin/sh\n# 1.6.0\n".utf8).write(to: binary)
+        _ = try await fetcher.fetch(account, context: context)
+        #expect(runner.calls.map(\.arguments) == [
+            ["--version"], ["-p", "/usage", "--output-format", "json"],
+            ["-p", "/usage", "--output-format", "json"],
+            ["--version"], ["-p", "/usage", "--output-format", "json"],
+        ])
     }
 
     // MARK: Invocation
@@ -92,9 +117,13 @@ final class AntigravityUsageFetcherTests {
     /// A failed run or an error payload is classified without carrying stderr or the payload's detail.
     @Test(arguments: [
         (output("", stderr: "You are not signed in. Run agy and log in.\n", exitCode: 1), FetchError.notSignedIn),
+        (output("", stderr: "Post https://example.invalid: dial tcp 10.0.0.1:443: connect: connection refused\n", exitCode: 1), .network("agy could not reach Antigravity")),
+        (output("", stderr: "lookup api.example.invalid: no such host\n", exitCode: 1), .network("agy could not reach Antigravity")),
+        (output("", stderr: "stream closed: unexpected EOF\n", exitCode: 1), .network("agy could not reach Antigravity")),
         (output("", stderr: "internal error: placeholder detail\n", exitCode: 2), .parse("agy exited with status 2")),
         (output("", exitCode: 15, timedOut: true), .timeout),
         (output(#"{"error":{"code":"UNAUTHENTICATED","message":"Please sign in"}}"#), .notSignedIn),
+        (output(#"{"error":{"message":"dial tcp: i/o timeout"}}"#), .network("agy could not reach Antigravity")),
         (output(#"{"command":{"name":"usage","error":{"code":"UNAVAILABLE","message":"placeholder detail"}}}"#), .parse("agy /usage reported an error")),
         (output(#"{"result":{"error":"placeholder detail"}}"#), .parse("agy /usage reported an error")),
         (output("Usage: agy [options] [prompt]\n"), .parse("agy /usage output is not JSON")),
@@ -131,16 +160,17 @@ final class AntigravityUsageFetcherTests {
     }
 
     /// An idle pool's reset is now + its window, which moves every check; a pool at 0 % with a fixed reset has started.
+    /// Buckets within each pool are sorted shortest-first (5-hour before Week), matching every other provider.
     @Test func agy1_5_15ReportMarksIdlePoolsNotStarted() async throws {
         let snapshot = try await fetch(agy(usage: output(fixtureText("Antigravity/usage-1.5.15.stdout.json"))))
         #expect(summary(snapshot.windows) == [
-            "gemini:weekly | Gemini · Week | 18.0 | 10080 | 2026-10-13T19:20:00Z",
             "gemini:session | Gemini · 5-hour | 0.0 | 300 | 2026-10-11T00:20:00Z",
-            "claude-and-gpt:weekly | Claude and GPT · Week | 0.0 | 10080 | 2026-10-17T19:20:00Z",
+            "gemini:weekly | Gemini · Week | 18.0 | 10080 | 2026-10-13T19:20:00Z",
             "claude-and-gpt:session | Claude and GPT · 5-hour | 60.0 | 300 | 2026-10-10T21:20:00Z",
+            "claude-and-gpt:weekly | Claude and GPT · Week | 0.0 | 10080 | 2026-10-17T19:20:00Z",
             "gemini-4-argon:weekly | Gemini 4 Argon · Week | 0.0 | 10080 | 2026-10-16T19:20:00Z",
         ])
-        #expect(snapshot.windows.map(\.notStarted) == [false, true, true, false, false])
+        #expect(snapshot.windows.map(\.notStarted) == [true, false, false, true, false])
         #expect(snapshot.notes.isEmpty)
     }
 

@@ -70,6 +70,10 @@ struct CaptureRedactorTests {
                 "response.result.rateLimitResetCredits.credits[].expiresAt",
                 "response.result.rateLimits.individualLimit.resetsAt", "response.result.rateLimitsByLimitId.*.individualLimit.resetsAt",
             ],
+            .antigravity: [
+                "\(agyGroup).buckets[].reset_time", "\(agyGroup).buckets[].resetTime",
+                "\(agyGroup).buckets[].resetsAt", "\(agyGroup).buckets[].resets_at",
+            ],
             .copilot: ["response.quota_reset_date_utc", "response.quota_reset_date"],
             .opencodeGo: [
                 "response.rolling.resetsAt", "response.weekly.resetsAt", "response.monthly.resetsAt",
@@ -116,6 +120,9 @@ struct CaptureRedactorTests {
                 #""resetsAt" : "2026-10-10T14:20:00.000Z""#, #""resetsAt" : "2026-11-05T12:00:00.000Z""#,
             ]),
             (.codex, ["response": inventory], [#""expiresAt" : "2026-10-20T00:00:00Z""#]),
+            (.antigravity, ["usage": ["stdout": try json(fixture("Antigravity/usage-1.5.15.stdout.json"))]], [
+                #""reset_time" : "2026-10-13T19:20:00Z""#, #""reset_time" : "2026-10-10T21:20:00Z""#,
+            ]),
         ]
 
         for (provider, document, kept) in cases {

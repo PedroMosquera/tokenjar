@@ -119,7 +119,7 @@ The dashboard (Command-D) has an account sidebar and a page for all accounts tog
 
 **Seats billed per use.** For these, the dashboard charts what was actually spent each hour, day or week, worked out from the spend limit at each of Tokenjar's checks, with the daily budget as a dashed line.
 
-Charts start where Tokenjar's history does, so a new install fills in over the first days. Antigravity and Copilot keep no local logs, so they show limits only.
+Charts start where Tokenjar's history does, so a new install fills in over the first days. Copilot keeps no local logs, so it shows limits only.
 
 ## Settings and accounts
 

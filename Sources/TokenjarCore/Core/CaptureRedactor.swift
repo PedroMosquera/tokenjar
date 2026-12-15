@@ -58,6 +58,7 @@ public enum CaptureRedactor {
             "response.result.rateLimitResetCredits.credits[].expiresAt",
             "response.result.rateLimits.individualLimit.resetsAt", "response.result.rateLimitsByLimitId.*.individualLimit.resetsAt",
         ],
+        .antigravity: ["reset_time", "resetTime", "resetsAt", "resets_at"].map { "usage.stdout.**.groups[].buckets[].\($0)" },
         .copilot: ["response.quota_reset_date_utc", "response.quota_reset_date"],
         .opencodeGo: goWindows.map { "response.\($0).resetsAt" } + goWindows.map { "response.usage.\($0).resetsAt" },
         .kimi: ["response.data.quota.usages.*.resetAt"],

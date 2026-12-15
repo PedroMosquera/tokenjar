@@ -48,8 +48,9 @@ public enum FetcherRegistry {
         case .codex: CodexHistoryScanner()
         case .opencodeGo: OpenCodeHistoryScanner(providerIDs: ["opencode-go"])
         case .opencodeZen: OpenCodeHistoryScanner(providerIDs: ["opencode"])
+        case .antigravity: AntigravityHistoryScanner()
         case .kimi: KimiHistoryScanner()
-        case .antigravity, .copilot, .higgsfield, .devin, .cursor: nil
+        case .copilot, .higgsfield, .devin, .cursor: nil
         }
     }
 }
