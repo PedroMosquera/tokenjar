@@ -90,7 +90,7 @@ final class AntigravityHistoryScannerTests {
         #expect(try scan(first.checkpoints).events.map(\.inputTokens) == [9427])
     }
 
-    /// agy rewrites a transcript in place when it compacts the context, so the file can end up past the old offset.
+    /// agy rewrites a transcript when it compacts the context; if that is the same file, it can end up past the old offset.
     @Test func aTranscriptRewrittenLongerInPlaceIsReadFromTheStart() throws {
         let file = try writeTranscript()
         let first = try scan()

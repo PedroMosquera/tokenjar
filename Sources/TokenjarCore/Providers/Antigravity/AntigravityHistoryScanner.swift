@@ -46,7 +46,7 @@ public struct AntigravityHistoryScanner: HistoryScanner {
     }
 
     /// The byte offset after the last complete line, and a digest of the bytes just before it. agy rewrites a transcript
-    /// in place when it compacts the context, so a digest that no longer matches starts over.
+    /// when it compacts the context, perhaps in the same file, so a digest that no longer matches starts over.
     struct Checkpoint: Codable, Equatable {
         var inode: UInt64
         var offset: Int

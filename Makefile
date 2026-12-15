@@ -20,7 +20,7 @@ TEST_FLAGS := -Xswiftc -plugin-path -Xswiftc $(CLT)/usr/lib/swift/host/plugins/t
 .PHONY: build release test app install run clean readme-images
 
 build:
-	swift build --scratch-path $(SCRATCH)
+	swift build --scratch-path $(SCRATCH) $(LINK_SDK)
 
 release:
 	swift build -c release --scratch-path $(SCRATCH) $(SWIFT_FLAGS) $(LINK_SDK)
