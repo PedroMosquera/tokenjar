@@ -70,6 +70,26 @@ final class AntigravityHistoryScannerTests {
         #expect(try scan().events.isEmpty)
     }
 
+    /// Same path, new inode: an offset into the old file would skip lines of the new one.
+    @Test func aReplacedTranscriptIsReadFromTheStart() throws {
+        let file = try writeTranscript()
+        let first = try scan()
+        try FileManager.default.moveItem(at: file, to: home.appending(path: "old.jsonl"))
+        _ = try writeTranscript(Self.transcript + Self.transcript)
+        #expect(try scan(first.checkpoints).events.count == 4)
+    }
+
+    @Test func aTranscriptCutShortInPlaceIsReadFromTheStart() throws {
+        let file = try writeTranscript()
+        let first = try scan()
+        let lines = Self.transcript.split(separator: "\n")
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data((lines[1] + "\n").utf8))
+        try handle.close()
+        #expect(try scan(first.checkpoints).events.map(\.inputTokens) == [9427])
+    }
+
     @Test func checkpointKeysAndSharedSourceKeyHoldNoPath() throws {
         _ = try writeTranscript()
         let keys = try scan().checkpoints.keys

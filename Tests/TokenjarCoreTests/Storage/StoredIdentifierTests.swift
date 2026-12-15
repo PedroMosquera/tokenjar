@@ -26,6 +26,7 @@ struct StoredIdentifierTests {
         try db.createV1Tables()
         try db.insertV1(id: "msg_go_1", provider: "opencode-go", created: 1_791_000_000_000)
         db.close()
+        try temp.write(AntigravityHistoryScannerTests.transcript, to: "home/.gemini/antigravity-cli/brain/CONVERSATION_A/.system_generated/logs/transcript.jsonl")
 
         let paths = AppPaths(home: home)
         let url = temp.url.appending(path: "tokenjar.sqlite")
@@ -34,6 +35,7 @@ struct StoredIdentifierTests {
             (ClaudeHistoryScanner(), AccountConfig(id: "claude", provider: .claude, label: "Personal")),
             (CodexHistoryScanner(), AccountConfig(id: "codex", provider: .codex, label: "Plus")),
             (OpenCodeHistoryScanner(providerIDs: ["opencode-go"], environment: [:]), AccountConfig(id: "go", provider: .opencodeGo, label: "Go")),
+            (AntigravityHistoryScanner(), AccountConfig(id: "agy", provider: .antigravity, label: "Google")),
         ]
         func scanAll() throws -> Int {
             var events = 0
@@ -49,9 +51,10 @@ struct StoredIdentifierTests {
 
         let storedPaths = try rawColumn(url, "SELECT path FROM scan_state")
         let storedKeys = try rawColumn(url, "SELECT dedupe_key FROM usage_events")
-        // Two Claude transcripts, one rollout, one opencode table and its fingerprint; five Claude responses, three Codex deltas, one opencode message.
-        #expect(storedPaths.count == 5)
-        #expect(storedKeys.count == 9)
+        // Two Claude transcripts, one rollout, one opencode table and its fingerprint, one agy transcript; five Claude
+        // responses, three Codex deltas, one opencode message, two agy responses.
+        #expect(storedPaths.count == 6)
+        #expect(storedKeys.count == 11)
         #expect(storedPaths.allSatisfy(isDigest), "\(storedPaths)")
         #expect(storedKeys.allSatisfy(isDigest), "\(storedKeys)")
         // Every column and page, not only the two above, including what is still in the write-ahead log.
@@ -60,6 +63,7 @@ struct StoredIdentifierTests {
             .reduce(into: Data()) { $0 += try Data(contentsOf: $1) }
         #expect(bytes.range(of: Data(home.path.utf8)) == nil, "the home folder path is stored")
         #expect(bytes.range(of: Data("SESSION_A".utf8)) == nil, "a raw session id is stored")
+        #expect(bytes.range(of: Data("CONVERSATION_A".utf8)) == nil, "a raw conversation id is stored")
         // Digest keys still resume each scan where it stopped.
         #expect(try scanAll() == 0, "no source changed, so nothing is read again")
     }

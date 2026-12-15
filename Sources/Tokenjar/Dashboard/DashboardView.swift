@@ -708,11 +708,14 @@ private struct PoolWindowTile: View {
                                     .foregroundStyle(severity == .ok ? Color.primary : severity.color)
                                 if let countdown = Format.countdown(to: window.resetsAt, now: now) {
                                     Text(" · \(countdown)")
+                                        .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                             .font(.callout)
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         }
                     }
                     UsageBar(
