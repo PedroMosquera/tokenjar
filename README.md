@@ -12,7 +12,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-dark.png">
-    <img src="docs/images/popover-light.png" width="360" alt="The Tokenjar popover: a card per account with a bar for each limit window, its used percent and time to reset, a line saying whether the week runs out before it resets, and a collapsed API value row">
+    <img src="docs/images/popover-light.png" width="360" alt="The Tokenjar popover: a block with one bar per account for the next 7 days, then a card per account with a bar for each limit window, its used percent and time to reset, a line saying whether the week runs out before it resets, and a collapsed API value row">
   </picture>
 </p>
 
@@ -20,6 +20,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 
 - **Every limit at a glance.** One card per account, a bar per limit window, and the time until each resets.
 - **Pace, not just percent.** Each card says whether you will run out before the reset, and when, such as "Runs out at 14:30, ~50m before reset".
+- **The next 7 days on one line each.** See which accounts have room on which day, and which will be blocked until their reset.
 - **Is the plan paying for itself?** An API value row prices your usage at API list rates and compares it with the plan, such as "4.3x plan".
 - **Spend limits.** Seats billed per use show money spent against the monthly limit, with an optional daily budget.
 - **A dashboard** with limits over time, API-equivalent cost by model, project or account, and a 12-month activity calendar.
@@ -67,7 +68,7 @@ Click the menu bar item for one card per account. Each limit window has a bar, w
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-providers-dark.png">
-    <img src="docs/images/popover-providers-light.png" width="740" alt="The popover with every card, in two columns: Claude Personal on Max, Claude Work on Team with extra usage, Codex Pro, OpenCode Go, OpenCode Zen with its monthly spend, Antigravity's Gemini and Claude and GPT pools, and GitHub Copilot Pro's AI credits">
+    <img src="docs/images/popover-providers-light.png" width="740" alt="The popover with the next 7 days and every card, in two columns: Claude Personal on Max, Claude Work on Team with extra usage, Codex Pro, OpenCode Go, OpenCode Zen with its monthly spend, Antigravity's Gemini and Claude and GPT pools, and GitHub Copilot Pro's AI credits">
   </picture>
 </p>
 </details>
@@ -96,12 +97,12 @@ An Enterprise seat billed per use has one limit: the money it may spend this mon
 
 ### Dashboard
 
-The dashboard (Command-D) charts each limit over time and estimates what your usage would have cost at API prices, split by model, harness, project or account. It adds a month-end projection, the plan value, the cache hit rate and a 12-month activity calendar.
+The dashboard (Command-D) shows the next 7 days of every account, charts each limit over time and estimates what your usage would have cost at API prices, split by model, harness, project or account. It adds a month-end projection, the plan value, the cache hit rate and a 12-month activity calendar.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-    <img src="docs/images/dashboard-light.png" width="860" alt="The dashboard with an account sidebar, cost tiles for today, 7 days, this month and the projection, plan value, tokens, requests and cache hit rate tiles, and a chart of each account's tightest limit over a week">
+    <img src="docs/images/dashboard-light.png" width="860" alt="The dashboard with an account sidebar, cost tiles for today, 7 days, this month and the projection, plan value, tokens, requests and cache hit rate tiles, and the next 7 days of every account with the stretches that are blocked or billed">
   </picture>
 </p>
 

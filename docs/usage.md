@@ -42,6 +42,13 @@ Clicking the menu bar item opens the popover, with one card per account.
 - When a limit is full, the header also names the account with the most room left, such as "Codex has room: 5-hour 2% used".
 - When the Mac is offline or no provider answers, the header says so once, and the cards keep their last numbers with their age.
 
+**Next 7 days.** With two limits or more, a block above the cards puts them on one week, so you can see which accounts have room on which day.
+
+- A blue bar means room at today's pace. An orange line marked "Blocked" runs from the moment a limit fills up until it resets. A tinted bar marked "Extra" or "Over" means you can go on, but that use is billed. An orange minus in front of a lane means a limit is full right now but resets too soon to show on this scale, such as a 5-hour one.
+- The vertical mark is the reset. After it the bar turns thin and pale, because Tokenjar does not guess what you will use next.
+- A lane follows the account's weekly or monthly limit, whichever is more urgent. Antigravity gets one lane per quota pool. A limit for a single model has no lane, since the other models go on.
+- Hold the pointer over a lane for the exact times.
+
 Command-R refreshes, and a click outside the popover or Escape closes it.
 
 The cards follow the order of the accounts in Settings. Settings > General can group them by provider or put the account with the least room left on top.
@@ -102,6 +109,8 @@ Money the providers report, such as a spend limit, is not converted. A budget ke
 ## Dashboard
 
 The dashboard (Command-D) has an account sidebar and a page for all accounts together or for one.
+
+**Next 7 days.** The page for all accounts shows the popover's lanes with more detail. Move the pointer along them, or select them and use the left and right arrow keys, to read who is at their limit at that moment, such as "Tuesday 7:20 PM: 2 at their limit".
 
 **Limits.** It charts each limit over time, with its resets.
 
