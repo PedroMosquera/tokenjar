@@ -222,7 +222,7 @@ struct PriceTableTests {
             "claude-fable-5-2": 0.025, "claude-fable-5-2+fast": 0.025, "claude-fable-5-1": 0.025,
             "claude-opus-5-5": 0.05, "claude-opus-5-5+fast": 0.05, "claude-sonnet-5-5": 0.05,
             "gpt-6.3-astra": 0.05, "gpt-6.2-sol": 0.05, "gpt-6.1-sol": 0.05, "gpt-5.5-pro": 1,
-            "gemini-4-neon": 0.05, "gemini-4-carbon": 0.05, "gemini-4-argon": 0.05,
+            "gemini-4-neon": 0.05, "gemini-4-carbon": 0.05, "gemini-4-argon": 0.05, "gemini-4-hydrogen": 0.05,
         ]
         for (id, price) in file.models {
             let expected = published[id] ?? 0.1
@@ -301,16 +301,22 @@ struct PriceTableTests {
         #expect([price.input, price.output, price.cacheRead, price.cacheWrite5m, price.cacheWrite1h] == rates)
     }
 
-    /// agy writes the model id with its thinking level at the end; Google lists one price per model, thinking included.
+    /// Model ids listed in agy 1.5.31. The endings match the thinking levels on Google's model pages, which list one
+    /// price per model with thinking tokens included.
     @Test(arguments: [
-        ("gemini-4-neon-high", [3.0, 15, 0.15]),
-        ("gemini-4-carbon-high", [4, 20, 0.2]),
-        ("gemini-4-argon", [4, 20, 0.2]),
-        ("gemini-3.8-flash-low", [0.75, 3.75, 0.075]),
+        ("gemini-4-neon", "low medium high xhigh", "3.0 15.0 0.15"),
+        ("gemini-4-hydrogen", "low medium high xhigh", "1.5 7.5 0.075"),
+        ("gemini-4-carbon", "low medium high", "4.0 20.0 0.2"),
+        ("gemini-4-argon", "low medium high", "4.0 20.0 0.2"),
+        ("gemini-3.8-flash", "low medium high", "0.75 3.75 0.075"),
+        ("claude-opus-5-5", "low medium high max", "4.0 20.0 0.2"),
+        ("claude-sonnet-5-5", "low medium high max", "2.0 10.0 0.1"),
     ])
-    func bundledTablePricesTheModelsAgyWrites(model: String, rates: [Double]) throws {
-        let price = try #require(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model))
-        #expect([price.input, price.output, price.cacheRead] == rates)
+    func bundledTablePricesTheModelsAgyOffers(model: String, levels: String, rates: String) {
+        let table = PriceTable.load(bundled: Self.bundled, override: nil)
+        for id in [model] + levels.split(separator: " ").map({ "\(model)-\($0)" }) {
+            #expect(table.price(for: id).map { "\($0.input) \($0.output) \($0.cacheRead)" } == rates, "\(id)")
+        }
     }
 
     /// Model ids Claude Code and Codex wrote to their logs as of 2026-12-15.

@@ -115,6 +115,11 @@
       "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
       "note": "Standard tier. Deprecated: from 2026-12-15 requests go to gemini-4-carbon at the same rates. Cache writes cost input; from 2027-01-12 they cost 1.25x input."
     },
+    "gemini-4-hydrogen": {
+      "input": 1.5, "output": 7.5, "cacheRead": 0.075, "cacheWrite5m": 1.5, "cacheWrite1h": 1.5,
+      "source": "https://aistudio.google.com/docs/pricing", "asOf": "2026-12-15",
+      "note": "Standard tier. Cache writes cost input; from 2027-01-12 they cost 1.25x input."
+    },
     "gemini-3.8-flash": {
       "input": 0.75, "output": 3.75, "cacheRead": 0.075, "cacheWrite5m": 0.75, "cacheWrite1h": 0.75,
       "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
@@ -123,9 +128,13 @@
   },
   "aliases": {
     "claude-haiku-4-5-20251001": "claude-haiku-4-5",
-    "gemini-4-neon-high": "gemini-4-neon",
-    "gemini-4-carbon-high": "gemini-4-carbon",
-    "gemini-3.8-flash-low": "gemini-3.8-flash"
+    "claude-opus-5-5-low": "claude-opus-5-5", "claude-opus-5-5-medium": "claude-opus-5-5", "claude-opus-5-5-high": "claude-opus-5-5", "claude-opus-5-5-max": "claude-opus-5-5",
+    "claude-sonnet-5-5-low": "claude-sonnet-5-5", "claude-sonnet-5-5-medium": "claude-sonnet-5-5", "claude-sonnet-5-5-high": "claude-sonnet-5-5", "claude-sonnet-5-5-max": "claude-sonnet-5-5",
+    "gemini-4-neon-low": "gemini-4-neon", "gemini-4-neon-medium": "gemini-4-neon", "gemini-4-neon-high": "gemini-4-neon", "gemini-4-neon-xhigh": "gemini-4-neon",
+    "gemini-4-hydrogen-low": "gemini-4-hydrogen", "gemini-4-hydrogen-medium": "gemini-4-hydrogen", "gemini-4-hydrogen-high": "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh": "gemini-4-hydrogen",
+    "gemini-4-carbon-low": "gemini-4-carbon", "gemini-4-carbon-medium": "gemini-4-carbon", "gemini-4-carbon-high": "gemini-4-carbon",
+    "gemini-4-argon-low": "gemini-4-argon", "gemini-4-argon-medium": "gemini-4-argon", "gemini-4-argon-high": "gemini-4-argon",
+    "gemini-3.8-flash-low": "gemini-3.8-flash", "gemini-3.8-flash-medium": "gemini-3.8-flash", "gemini-3.8-flash-high": "gemini-3.8-flash"
   },
   "plans": {
     "claude": {
