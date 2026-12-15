@@ -28,6 +28,11 @@ enum SnapshotRenderer {
 
             model.dashboardSelection = nil
             render(DashboardView().environment(model), size: NSSize(width: 980, height: 660), appearance: appearance, to: outputDirectory.appending(path: "dashboard-all-\(suffix).png"))
+            let dayThree = model.now.addingTimeInterval(3 * 86_400)
+            render(RunwayCard(accounts: model.accounts, lookAhead: dayThree).environment(model), size: nil, width: 700, appearance: appearance, to: outputDirectory.appending(path: "runway-ahead-\(suffix).png"))
+            for (name, runway) in runwayCases(now: model.now) {
+                render(RunwayLanes(runway: runway, style: .popover, heading: "Next 7 days").padding(10), size: nil, width: 336, appearance: appearance, to: outputDirectory.appending(path: "runway-\(name)-\(suffix).png"))
+            }
             model.dashboardSelection = "claude-work"
             render(DashboardView().environment(model), size: NSSize(width: 980, height: 660), appearance: appearance, to: outputDirectory.appending(path: "dashboard-account-\(suffix).png"))
             render(DashboardView(range: .month, split: .cost(.project)).environment(model), size: NSSize(width: 980, height: 1400), appearance: appearance, to: outputDirectory.appending(path: "dashboard-account-tall-\(suffix).png"))
@@ -83,6 +88,32 @@ enum SnapshotRenderer {
             render(MenuBarIconMenuSheet(), size: nil, width: 240, appearance: appearance, to: outputDirectory.appending(path: "menubar-picker-items-\(suffix).png"))
         }
         print("Rendered snapshots to \(outputDirectory.path)")
+    }
+
+    /// The lanes at their hardest: none, all and ten at their limit, long names, and resets a few minutes away.
+    private static func runwayCases(now: Date) -> [(name: String, runway: Runway)] {
+        func lane(_ index: Int, _ name: String, _ provider: ProviderID, stop: (from: Double, to: Double, kind: Runway.Stop)? = nil, resetIn hours: Double) -> Runway.Lane {
+            let resetsAt = now.addingTimeInterval(hours * 3_600)
+            let spans = stop.map { [Runway.Span(from: now.addingTimeInterval($0.from * 3_600), to: now.addingTimeInterval($0.to * 3_600), stop: $0.kind)] } ?? []
+            return Runway.Lane(
+                id: "\(index)", provider: provider, name: name, shortName: name, window: UsageWindow(id: "weekly", label: "Week", usedPercent: 50, resetsAt: resetsAt),
+                spans: spans, resetsAt: resetsAt, isStale: index == 8
+            )
+        }
+        let providers: [ProviderID] = [.claude, .codex, .opencodeGo, .antigravity, .copilot, .kimi]
+        let cases: [(String, [Runway.Lane])] = [
+            ("two", [lane(0, "Claude", .claude, resetIn: 60), lane(1, "Codex", .codex, stop: (0, 1.5, .blocked), resetIn: 90)]),
+            ("ten", (0..<10).map { index in
+                let from = Double(index * 14)
+                return lane(index, "Account \(index + 1)", providers[index % 6], stop: index.isMultiple(of: 3) ? nil : (from, from + 20, index.isMultiple(of: 2) ? .blocked : .extraUsage), resetIn: from + 20)
+            }),
+            ("all-blocked", (0..<4).map { lane($0, "Account \($0 + 1)", providers[$0], stop: (0, Double(40 * $0 + 20), .blocked), resetIn: Double(40 * $0 + 20)) }),
+            ("edges", [
+                lane(0, "A very long account name that cannot fit", .claude, stop: (120, 400, .overLimit), resetIn: 400), lane(1, "Resets soon", .codex, resetIn: 0.5),
+                lane(2, "Blocked for 20m", .copilot, stop: (0, 0.3, .blocked), resetIn: 0.3), lane(3, "Ends at the edge", .kimi, stop: (160, 167, .extraUsage), resetIn: 167),
+            ]),
+        ]
+        return cases.map { ($0.0, Runway(now: now, end: now.addingTimeInterval(Runway.length), lanes: $0.1)) }
     }
 
     /// One pool per capture, so a closed window's views go away instead of reloading on every later model change.

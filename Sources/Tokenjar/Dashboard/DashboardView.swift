@@ -94,6 +94,7 @@ private struct DashboardDetail: View {
             let noUsage = sections.history ? DashboardSections.historyEmptyMessage(account: account, content: content, range: range) : nil
             header(sections)
             if sections.history, noUsage == nil { kpis }
+            if account == nil { RunwayCard(accounts: accounts) }
             if let account { windowTiles(account) }
             if sections.limits {
                 // A spend limit's percent line barely moves in a day; what it added per period is the useful view.
