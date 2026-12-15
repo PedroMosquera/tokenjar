@@ -99,10 +99,33 @@
       "input": 12.5, "output": 75, "cacheRead": 1.25, "cacheWrite5m": 12.5, "cacheWrite1h": 12.5,
       "source": "https://developers.openai.com/api/docs/pricing", "asOf": "2026-10-10",
       "note": "Cyber models section; no long-context rate is listed. No cache-write charge is published, so cache writes cost input."
+    },
+    "gemini-4-neon": {
+      "input": 3, "output": 15, "cacheRead": 0.15, "cacheWrite5m": 3, "cacheWrite1h": 3,
+      "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
+      "note": "Standard tier. Cache writes cost input; from 2027-01-12 they cost 1.25x input."
+    },
+    "gemini-4-carbon": {
+      "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite5m": 4, "cacheWrite1h": 4,
+      "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
+      "note": "Standard tier. Cache writes cost input; from 2027-01-12 they cost 1.25x input."
+    },
+    "gemini-4-argon": {
+      "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite5m": 4, "cacheWrite1h": 4,
+      "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
+      "note": "Standard tier. Deprecated: from 2026-12-15 requests go to gemini-4-carbon at the same rates. Cache writes cost input; from 2027-01-12 they cost 1.25x input."
+    },
+    "gemini-3.8-flash": {
+      "input": 0.75, "output": 3.75, "cacheRead": 0.075, "cacheWrite5m": 0.75, "cacheWrite1h": 0.75,
+      "source": "https://ai.google.dev/gemini-api/docs/pricing", "asOf": "2026-12-15",
+      "note": "Standard tier, through 2026-12-31. From 2027-01-01: input 1.5, output 7.5, cached input 0.15."
     }
   },
   "aliases": {
-    "claude-haiku-4-5-20251001": "claude-haiku-4-5"
+    "claude-haiku-4-5-20251001": "claude-haiku-4-5",
+    "gemini-4-neon-high": "gemini-4-neon",
+    "gemini-4-carbon-high": "gemini-4-carbon",
+    "gemini-3.8-flash-low": "gemini-3.8-flash"
   },
   "plans": {
     "claude": {

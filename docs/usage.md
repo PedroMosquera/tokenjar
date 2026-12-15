@@ -89,7 +89,7 @@ Click the row to open it. Inside are:
 
 Click the row again to close it. Each card remembers whether it is open, on this Mac only.
 
-It is an estimate from this Mac's logs, not a bill, so it can read low if you use the account elsewhere. Only Claude, Codex and OpenCode Go accounts have it, since the other providers keep no local logs. Plan prices are US monthly list prices, kept with their source in `Resources/pricing.json`; [configuration.md](configuration.md#plan-prices) shows how to set your own.
+It is an estimate from this Mac's logs, not a bill, so it can read low if you use the account elsewhere. An account has it when its provider keeps logs on this Mac and at least one of the models used has a price: Claude, Codex, OpenCode Go and Antigravity. Plan prices are US monthly list prices, kept with their source in `Resources/pricing.json`; [configuration.md](configuration.md#plan-prices) shows how to set your own.
 
 ## Currency
 

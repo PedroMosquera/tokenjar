@@ -222,6 +222,7 @@ struct PriceTableTests {
             "claude-fable-5-2": 0.025, "claude-fable-5-2+fast": 0.025, "claude-fable-5-1": 0.025,
             "claude-opus-5-5": 0.05, "claude-opus-5-5+fast": 0.05, "claude-sonnet-5-5": 0.05,
             "gpt-6.3-astra": 0.05, "gpt-6.2-sol": 0.05, "gpt-6.1-sol": 0.05, "gpt-5.5-pro": 1,
+            "gemini-4-neon": 0.05, "gemini-4-carbon": 0.05, "gemini-4-argon": 0.05,
         ]
         for (id, price) in file.models {
             let expected = published[id] ?? 0.1
@@ -298,6 +299,18 @@ struct PriceTableTests {
     func bundledTablePricesNewerModelsAtTheirOwnRates(model: String, rates: [Double]) throws {
         let price = try #require(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model))
         #expect([price.input, price.output, price.cacheRead, price.cacheWrite5m, price.cacheWrite1h] == rates)
+    }
+
+    /// agy writes the model id with its thinking level at the end; Google lists one price per model, thinking included.
+    @Test(arguments: [
+        ("gemini-4-neon-high", [3.0, 15, 0.15]),
+        ("gemini-4-carbon-high", [4, 20, 0.2]),
+        ("gemini-4-argon", [4, 20, 0.2]),
+        ("gemini-3.8-flash-low", [0.75, 3.75, 0.075]),
+    ])
+    func bundledTablePricesTheModelsAgyWrites(model: String, rates: [Double]) throws {
+        let price = try #require(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model))
+        #expect([price.input, price.output, price.cacheRead] == rates)
     }
 
     /// Model ids Claude Code and Codex wrote to their logs as of 2026-12-15.
