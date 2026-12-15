@@ -76,9 +76,33 @@ struct RunwayLaneTests {
         #expect(spans.first == Runway.Span(from: now, to: now.addingTimeInterval(3_600), stop: .blocked))
     }
 
-    @Test func aShortLimitThatLastsIntoTheRunOutJoinsIt() throws {
-        let spans = try lane([window("session", "5-hour", used: 100, minutes: 300, resetIn: 5 * 3_600), window("weekly", used: 99, resetIn: 3 * day)]).spans
-        #expect(spans == [Runway.Span(from: now, to: now.addingTimeInterval(3 * day), stop: .blocked)])
+    /// Nothing is used while a limit blocks, so a run-out due in that time keeps what it had left for afterwards.
+    @Test(arguments: [(5.0, 80.0, 12.0), (2.0, 92.0, 12.0)])
+    func aRunOutDueWhileTheWeekIsFullComesLater(weekResetIn: Double, monthUsed: Double, monthResetIn: Double) throws {
+        let monthly = window("monthly", "Month", used: monthUsed, minutes: month, resetIn: monthResetIn * day)
+        guard case .runsOut(_, let due) = try #require(PaceVerdict.make(windows: [monthly], config: MenuBarConfig(), now: now)).kind else {
+            Issue.record("expected a run-out")
+            return
+        }
+        let weekReset = now.addingTimeInterval(weekResetIn * day)
+        try #require(due < weekReset)
+        let made = try lane([window("weekly", used: 100, resetIn: weekResetIn * day), monthly])
+        #expect(made.spans.first == Runway.Span(from: now, to: weekReset, stop: .blocked))
+        let later = try #require(made.spans.last)
+        #expect(abs(later.from.timeIntervalSince(weekReset) - due.timeIntervalSince(now)) < 1)
+        #expect(later.to == now.addingTimeInterval(monthResetIn * day))
+    }
+
+    @Test func aRunOutPushedPastItsOwnResetIsGone() throws {
+        let made = try lane([window("session", "5-hour", used: 100, minutes: 300, resetIn: 4 * 3_600), window("weekly", used: 98.2, resetIn: 6 * 3_600)])
+        #expect(made.spans == [Runway.Span(from: now, to: now.addingTimeInterval(4 * 3_600), stop: .blocked)])
+        #expect(made.resetsAt == now.addingTimeInterval(6 * 3_600))
+    }
+
+    @Test func aFullLimitThatBillsDoesNotDelayARunOut() throws {
+        let made = try lane([window("session", "5-hour", used: 100, minutes: 300, resetIn: 4 * 3_600, style: .credits), window("weekly", used: 98.2, resetIn: 2 * day)])
+        #expect(made.spans.map(\.stop) == [.extraUsage, .blocked])
+        #expect(try #require(made.spans.last).from < now.addingTimeInterval(4 * 3_600))
     }
 
     /// Every mix of full and calm limits, also in the first 5 % of a cycle, where `PaceVerdict` is silent.

@@ -60,8 +60,9 @@ One lane per limit that can stop you on its own:
 | Thinner, paler blue after the mark | After the reset, not projected |
 
 - The run-out is the one `PaceVerdict` gives for that limit: at least 50% used, at least a tenth of the cycle gone and 15 minutes or more before the reset. Below that the lane is blue up to the reset.
-- Every limit on the same account or pool that is full right now, whatever its length, is drawn as blocked or paid from now to its reset. Where two overlap, blocked wins. So "has room now" is never wrong, and "Blocked until" names the last reset.
-- The reset mark is the last of the resets the lane shows.
+- Every limit on the same account or pool that is full right now, whatever its length, is drawn as blocked or paid from now to its reset. Where two overlap, blocked wins. So "has room now" is never wrong, and "Blocked until" names the reset of the last full limit.
+- Nothing is used while a limit blocks. A run-out due before the block ends moves to after it, by the time it had left, and is dropped if that passes its own reset.
+- The reset mark is the last of the resets the lane shows. Blue before it is room at the pace of the limits that have not reset yet.
 - A limit that is a share of a company's pool is never drawn as blocked, as on its card.
 - The dashboard's blocked label adds how long: "Blocked 2d 18h". The popover says "Blocked" and "Extra". A label that does not fit is left out, never cut, and a paid stretch without one gets an orange outline.
 - A limit that is full now, for too short a time to see at this scale, gets an orange minus in front of its lane.

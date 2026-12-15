@@ -62,8 +62,7 @@ struct Runway: Equatable {
                 // Without its reset date, a full limit can be neither drawn nor left out.
                 guard !windows.contains(where: { $0.usedPercent >= 100 && $0.limitStyle != .share && $0.resetsAt == nil }),
                       let window = longLimit(in: windows, config: config.menuBar, now: now) else { continue }
-                // The pace of a short limit says nothing about days ahead, so it counts only while full.
-                let stops = windows.filter { $0.usedPercent >= 100 || ($0.windowMinutes ?? 0) >= 1_440 }.compactMap { stopSpan(of: $0, config: config.menuBar, now: now) }
+                let stops = stops(of: windows, config: config.menuBar, now: now)
                 let resetsAt = window.notStarted ? .distantFuture : window.resetsAt ?? .distantFuture
                 lanes.append(Lane(
                     id: "\(account.id)|\(window.id)", provider: account.provider, name: scope.name, shortName: scope.shortName, window: window,
@@ -91,6 +90,19 @@ struct Runway: Equatable {
         // Started limits first: an untouched one says only that there is room.
         return BurnUpChart.chartWindow(in: long, verdictWindowID: PaceVerdict.make(windows: windows, config: config, now: now)?.window.id)
             ?? long.first(where: \.notStarted)
+    }
+
+    private static func stops(of windows: [UsageWindow], config: MenuBarConfig, now: Date) -> [Span] {
+        let full = windows.filter { $0.usedPercent >= 100 }.compactMap { stopSpan(of: $0, config: config, now: now) }
+        let blockedUntil = full.filter { $0.stop == .blocked }.map(\.to).max() ?? now
+        // The pace of a short limit says nothing about days ahead, so it counts only while full.
+        let runOuts = windows.filter { $0.usedPercent < 100 && ($0.windowMinutes ?? 0) >= 1_440 }.compactMap { window -> Span? in
+            guard var span = stopSpan(of: window, config: config, now: now) else { return nil }
+            // Nothing is used while blocked, so a run-out due by then keeps the time it had left.
+            if span.from < blockedUntil { span.from = blockedUntil.addingTimeInterval(span.from.timeIntervalSince(now)) }
+            return span.from < span.to ? span : nil
+        }
+        return full + runOuts
     }
 
     /// In order and without overlaps; where two overlap, being blocked wins over being billed.
