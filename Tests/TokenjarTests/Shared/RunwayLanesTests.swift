@@ -56,6 +56,20 @@ struct RunwayLanesTests {
         #expect(!RunwayStyle.labelFits(30, in: 49, stop: .blocked))
     }
 
+    @Test func aStopNowThatIsTooShortToSeeIsFlagged() {
+        func flagged(_ spans: [Runway.Span]) -> Bool {
+            let resetsAt = now.addingTimeInterval(3.5 * day)
+            let window = UsageWindow(id: "weekly", label: "Week", usedPercent: 60, resetsAt: resetsAt)
+            let lane = Runway.Lane(id: "a", provider: .claude, name: "A", shortName: "A", window: window, spans: spans, resetsAt: resetsAt, isStale: false)
+            return runway.hidesStopNow(of: lane, width: 210)
+        }
+        #expect(flagged([span(0, 0.1)]))
+        #expect(flagged([span(0, 0.1, .extraUsage), span(2, 3.5)]))
+        #expect(!flagged([span(0, 0.25)]))
+        #expect(!flagged([span(1, 1.1)]))
+        #expect(!flagged([]))
+    }
+
     @Test func theNameColumnFitsTheLongestNameUpToACap() {
         let style = RunwayStyle.popover
         #expect(style.nameWidth(["Work"]) < style.nameWidth(["Work", "GitHub Copilot"]))

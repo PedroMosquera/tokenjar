@@ -76,6 +76,12 @@ extension Runway {
         var kind: Kind
     }
 
+    /// Whether a limit that is full now would be a speck on a lane this wide, as a 5-hour one is.
+    func hidesStopNow(of lane: Lane, width: CGFloat) -> Bool {
+        guard let first = pieces(of: lane).first, case .stop = first.kind else { return false }
+        return width * first.to < 6
+    }
+
     /// The whole lane in order, with no gaps.
     func pieces(of lane: Lane) -> [Piece] {
         var pieces: [Piece] = []
@@ -212,6 +218,12 @@ struct RunwayLanes: View {
     private func marks(_ lane: Runway.Lane) -> some View {
         GeometryReader { proxy in
             let middle = proxy.size.height / 2
+            if runway.hidesStopNow(of: lane, width: proxy.size.width) {
+                Image(systemName: "minus.circle.fill")
+                    .font(.system(size: style.isCompact ? 7 : 9, weight: .bold))
+                    .foregroundStyle(RunwayPalette.blocked)
+                    .position(x: -style.columnGap / 2, y: middle)
+            }
             ForEach(Array(runway.pieces(of: lane).enumerated()), id: \.offset) { _, piece in
                 let width = Self.width(of: piece, in: proxy.size.width)
                 if case .stop(let span) = piece.kind, let text = label(span, width: width) {
@@ -286,8 +298,12 @@ struct RunwayLanes: View {
             }
             .foregroundStyle(RunwayPalette.blocked)
             .frame(width: width, height: 2)
-        case .stop:
-            ends(isFirst, isLast, radius: style.corner).fill(RunwayPalette.paid).frame(width: width, height: style.barHeight)
+        case .stop(let span):
+            let ends = ends(isFirst, isLast, radius: style.corner)
+            ends.fill(RunwayPalette.paid)
+                // With no word on it, the pale fill alone is hard to tell from the card.
+                .overlay { if label(span, width: width) == nil { ends.strokeBorder(RunwayPalette.blocked, lineWidth: 0.75) } }
+                .frame(width: width, height: style.barHeight)
         }
     }
 

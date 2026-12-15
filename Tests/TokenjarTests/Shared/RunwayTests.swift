@@ -35,7 +35,7 @@ private func runway(_ entries: [(id: String, provider: ProviderID, label: String
     return Runway.make(accounts: accounts, statuses: statuses, config: AppConfig(), now: now)
 }
 
-/// The lane of a Claude account with `windows`, beside a calm Codex one so that there are two.
+/// The second account is there because `Runway.make` gives nothing for a single lane.
 @MainActor
 private func lane(_ windows: [UsageWindow]) throws -> Runway.Lane {
     let made = try #require(runway([("a", .claude, "Work", windows), ("b", .codex, "Pro", [calm])]))
