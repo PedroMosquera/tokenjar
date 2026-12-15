@@ -56,7 +56,7 @@ One lane per limit that can stop you on its own:
 | Orange line, "Blocked" | The limit is full, or runs out, until its reset |
 | Orange tinted bar, "Extra usage" or "Over limit" | Use goes on but is billed |
 | Vertical mark | The reset, when it falls inside the 7 days |
-| Paler blue after the mark | After the reset, not projected |
+| Thinner, paler blue after the mark | After the reset, not projected |
 
 - The run-out is the one `PaceVerdict` gives for that limit: at least 50% used, at least a tenth of the cycle gone and 15 minutes or more before the reset. Below that the lane is blue up to the reset.
 - A shorter limit on the same account or pool that is full right now, such as a 5-hour one, is drawn as blocked or paid from now to its reset. So "has room now" is never wrong.
