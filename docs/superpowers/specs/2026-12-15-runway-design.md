@@ -1,6 +1,6 @@
 # Runway: the next 7 days, one lane per limit
 
-Date: 2026-12-15. Status: waiting for approval.
+Date: 2026-12-15. Status: approved.
 
 ## Why
 
