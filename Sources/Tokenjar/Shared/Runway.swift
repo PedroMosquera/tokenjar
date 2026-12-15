@@ -98,8 +98,8 @@ struct Runway: Equatable {
         // The pace of a short limit says nothing about days ahead, so it counts only while full.
         let runOuts = windows.filter { $0.usedPercent < 100 && ($0.windowMinutes ?? 0) >= 1_440 }.compactMap { window -> Span? in
             guard var span = stopSpan(of: window, config: config, now: now) else { return nil }
-            // Nothing is used while blocked, so a run-out due by then keeps the time it had left.
-            if span.from < blockedUntil { span.from = blockedUntil.addingTimeInterval(span.from.timeIntervalSince(now)) }
+            // Nothing is used while blocked, so the time a limit had left starts counting after that.
+            span.from += blockedUntil.timeIntervalSince(now)
             return span.from < span.to ? span : nil
         }
         return full + runOuts

@@ -93,10 +93,30 @@ struct RunwayLaneTests {
         #expect(later.to == now.addingTimeInterval(monthResetIn * day))
     }
 
+    @Test func aRunOutDoesNotJumpWhileNothingIsUsed() throws {
+        let resets: (week: TimeInterval, month: TimeInterval) = (5 * day, 12 * day)
+        var starts: [TimeInterval] = []
+        for hours in stride(from: 0.0, through: 24, by: 6) {
+            let passed: TimeInterval = hours * 3_600
+            let made = try lane([
+                window("weekly", used: 100, resetIn: resets.week - passed), window("monthly", "Month", used: 80, minutes: month, resetIn: resets.month - passed),
+            ])
+            try #require(made.spans.count == 2)
+            starts.append(made.spans[1].from.timeIntervalSince(now) + passed)
+        }
+        for (earlier, later) in zip(starts, starts.dropFirst()) {
+            #expect(abs(later - earlier) < 4 * 3_600)
+        }
+    }
+
     @Test func aRunOutPushedPastItsOwnResetIsGone() throws {
         let made = try lane([window("session", "5-hour", used: 100, minutes: 300, resetIn: 4 * 3_600), window("weekly", used: 98.2, resetIn: 6 * 3_600)])
         #expect(made.spans == [Runway.Span(from: now, to: now.addingTimeInterval(4 * 3_600), stop: .blocked)])
         #expect(made.resetsAt == now.addingTimeInterval(6 * 3_600))
+
+        let behindAFullWeek = try lane([window("weekly", used: 100, resetIn: 5 * day), window("monthly", "Month", used: 85, minutes: month, resetIn: 8 * day - 3_600)])
+        #expect(behindAFullWeek.spans.count == 1)
+        #expect(behindAFullWeek.resetsAt == now.addingTimeInterval(5 * day))
     }
 
     @Test func aFullLimitThatBillsDoesNotDelayARunOut() throws {
