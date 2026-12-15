@@ -39,6 +39,7 @@ struct PopoverView: View {
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
+                        RunwayBlock()
                         ForEach(model.popoverAccounts) { account in
                             AccountCard(account: account, burnUps: burnUps)
                         }

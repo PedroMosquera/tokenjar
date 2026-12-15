@@ -46,7 +46,8 @@ One lane per limit that can stop you on its own:
 - With several such limits (a week and a month), the lane follows the most urgent one, ranked as the card's verdict line ranks them. With none urgent, it follows the one the card's chart shows.
 - A weekly limit for a single model, such as Week · Fable, gets no lane, since the other models go on. Its card still shows it.
 - Caps on extras beside a plan get no lane.
-- No lane without a known reset and length, without data, for a limit that has not started, or once the saved reset has passed.
+- An account whose long limit has not started has a lane with room all week. A pool that has not started has none, as its card already folds it away.
+- No lane without a known reset and length, without data, or once the saved reset has passed.
 
 ## What a lane shows
 

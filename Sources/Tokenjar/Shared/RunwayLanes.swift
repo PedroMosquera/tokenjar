@@ -1,0 +1,245 @@
+import AppKit
+import SwiftUI
+import TokenjarCore
+
+/// Sizes of the lanes on one surface, in points.
+struct RunwayStyle {
+    var rowHeight: CGFloat
+    var barHeight: CGFloat
+    var corner: CGFloat
+    /// The thinner stretch after a reset.
+    var trackHeight: CGFloat
+    var markHeight: CGFloat
+    var logoSize: CGFloat
+    var logoGap: CGFloat
+    var nameStyle: NSFont.TextStyle
+    var maxNameWidth: CGFloat
+    var columnGap: CGFloat
+    var isCompact: Bool
+
+    static let popover = RunwayStyle(
+        rowHeight: 20, barHeight: 9, corner: 3, trackHeight: 5, markHeight: 15, logoSize: 12, logoGap: 6, nameStyle: .subheadline, maxNameWidth: 88,
+        columnGap: 8, isCompact: true
+    )
+    static let dashboard = RunwayStyle(
+        rowHeight: 24, barHeight: 12, corner: 4, trackHeight: 6, markHeight: 18, logoSize: 13, logoGap: 7, nameStyle: .callout, maxNameWidth: 170,
+        columnGap: 12, isCompact: false
+    )
+
+    static let axisHeight: CGFloat = 14
+    static let axisGap: CGFloat = 4
+    static let labelGap: CGFloat = 4
+    static let labelFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+    static let dayFont = NSFont.systemFont(ofSize: 10, weight: .medium)
+
+    static func textWidth(_ text: String, _ font: NSFont) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+
+    func label(_ span: Runway.Span) -> String {
+        switch span.stop {
+        case .blocked: isCompact ? "Blocked" : "Blocked \(Format.duration(span.to.timeIntervalSince(span.from)))"
+        case .extraUsage: isCompact ? "Extra" : "Extra usage"
+        case .overLimit: isCompact ? "Over" : "Over limit"
+        }
+    }
+
+    /// The logo and name column, as wide as its longest name up to a cap.
+    func nameWidth(_ names: [String]) -> CGFloat {
+        let font = NSFont.preferredFont(forTextStyle: nameStyle)
+        return logoSize + logoGap + min(maxNameWidth, names.map { Self.textWidth($0, font) }.max() ?? 0)
+    }
+
+    /// The line of a blocked stretch must stay visible on both sides of its word.
+    static func labelFits(_ width: CGFloat, in space: CGFloat, stop: Runway.Stop) -> Bool {
+        width + 2 * (stop == .blocked ? labelGap + 6 : labelGap) <= space
+    }
+
+    /// Each midnight ahead, where a day starts on the axis.
+    static func days(_ runway: Runway, calendar: Calendar = .current) -> [Date] {
+        var days: [Date] = []
+        var day = calendar.startOfDay(for: runway.now)
+        while let next = calendar.date(byAdding: .day, value: 1, to: day), next < runway.end {
+            days.append(next)
+            day = next
+        }
+        return days
+    }
+}
+
+extension Runway {
+    /// One stretch of a lane, placed from 0 to 1 along the 7 days.
+    struct Piece: Equatable {
+        enum Kind: Equatable { case room, stop(Span), unprojected }
+        var from: Double
+        var to: Double
+        var kind: Kind
+    }
+
+    /// The whole lane in order, with no gaps.
+    func pieces(of lane: Lane) -> [Piece] {
+        var pieces: [Piece] = []
+        var edge = 0.0
+        func add(upTo date: Date, _ kind: Piece.Kind) {
+            let to = fraction(date)
+            guard to > edge else { return }
+            pieces.append(Piece(from: edge, to: to, kind: kind))
+            edge = to
+        }
+        for span in lane.spans {
+            add(upTo: span.from, .room)
+            add(upTo: span.to, .stop(span))
+        }
+        add(upTo: lane.resetsAt, .room)
+        add(upTo: end, .unprojected)
+        return pieces
+    }
+}
+
+private enum RunwayPalette {
+    static let mark = DashboardPalette.pair(0x292929, 0xE5E5EA)
+    /// Darker than `.orange` in light mode, where a 2 pt line of it is under 3:1 on a card.
+    static let blocked = DashboardPalette.pair(0xC56309, 0xFF9F45)
+    static let paid = DashboardPalette.pair(0xFBD9B8, 0x5E3F1C)
+    static let label = DashboardPalette.pair(0x8A4106, 0xFFC488)
+    static let atLimitName = DashboardPalette.pair(0x68686D, 0x949495)
+}
+
+/// The day axis and the lanes, shared by the popover and the dashboard.
+struct RunwayLanes: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var runway: Runway
+    var style: RunwayStyle
+    /// Beside the day names, above the account names.
+    var heading: String?
+    /// The moment being looked at; lanes at their limit then get a quieter name.
+    var lookAhead: Date?
+
+    private var names: [String] { runway.lanes.map { style.isCompact ? $0.shortName : $0.name } }
+
+    var body: some View {
+        let headingWidth = heading.map { RunwayStyle.textWidth($0, .systemFont(ofSize: NSFont.preferredFont(forTextStyle: style.nameStyle).pointSize, weight: .semibold)) } ?? 0
+        HStack(alignment: .top, spacing: style.columnGap) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(heading ?? "")
+                    .fontWeight(.semibold)
+                    .fixedSize()
+                    .frame(height: RunwayStyle.axisHeight)
+                    .padding(.bottom, RunwayStyle.axisGap)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHidden(heading == nil)
+                ForEach(Array(zip(runway.lanes, names)), id: \.0.id) { lane, name in
+                    HStack(spacing: style.logoGap) {
+                        ProviderLogoView(provider: lane.provider, size: style.logoSize)
+                        Text(name)
+                            .lineLimit(1)
+                            .foregroundStyle(lookAhead.flatMap(lane.stop(at:)) == nil ? Color.primary : RunwayPalette.atLimitName)
+                    }
+                    .frame(height: style.rowHeight)
+                    .help(help(lane))
+                    .accessibilityHidden(true)
+                }
+            }
+            .font(Font(NSFont.preferredFont(forTextStyle: style.nameStyle)))
+            .frame(width: max(headingWidth, style.nameWidth(names)), alignment: .leading)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: RunwayStyle.axisHeight + RunwayStyle.axisGap)
+                ForEach(runway.lanes) { lane in
+                    bar(lane)
+                        .frame(height: style.rowHeight)
+                        .contentShape(Rectangle())
+                        .help(help(lane))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(lane.name)
+                        .accessibilityValue(lane.sentence(now: runway.now, spoken: true))
+                }
+            }
+            .background { axis }
+        }
+    }
+
+    private func help(_ lane: Runway.Lane) -> String {
+        "\(lane.name), \(lane.window.label): \(lane.sentence(now: runway.now))"
+    }
+
+    private var axis: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ForEach(RunwayStyle.days(runway), id: \.self) { day in
+                let x = width * runway.fraction(day)
+                let name = day.formatted(.dateTime.weekday(.abbreviated))
+                Rectangle()
+                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.07))
+                    .frame(width: 0.5, height: proxy.size.height)
+                    .offset(x: x)
+                if x + RunwayStyle.labelGap + RunwayStyle.textWidth(name, RunwayStyle.dayFont) <= width {
+                    Text(name)
+                        .font(Font(RunwayStyle.dayFont))
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                        .frame(height: RunwayStyle.axisHeight)
+                        .offset(x: x + RunwayStyle.labelGap)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func bar(_ lane: Runway.Lane) -> some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width, middle = proxy.size.height / 2
+            let pieces = runway.pieces(of: lane)
+            ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                // A stop of a few minutes is narrower than a pixel, so it gets one point.
+                let span = max(1, width * (piece.to - piece.from))
+                self.piece(piece, width: span, isFirst: index == 0, isLast: index == pieces.count - 1)
+                    .position(x: width * piece.from + span / 2, y: middle)
+            }
+            if lane.resetsAt < runway.end {
+                Rectangle()
+                    .fill(RunwayPalette.mark)
+                    .frame(width: 1.5, height: style.markHeight)
+                    .position(x: width * runway.fraction(lane.resetsAt), y: middle)
+            }
+        }
+        .opacity(lane.isStale ? 0.5 : 1)
+    }
+
+    @ViewBuilder
+    private func piece(_ piece: Runway.Piece, width: CGFloat, isFirst: Bool, isLast: Bool) -> some View {
+        switch piece.kind {
+        case .room:
+            ends(isFirst, isLast, radius: style.corner).fill(Color.accentColor).frame(width: width, height: style.barHeight)
+        case .unprojected:
+            ends(false, isLast, radius: style.trackHeight / 2)
+                .fill(Color.accentColor.opacity(colorScheme == .dark ? 0.3 : 0.25))
+                .frame(width: width, height: style.trackHeight)
+        case .stop(let span):
+            let text = style.label(span)
+            let fits = RunwayStyle.labelFits(RunwayStyle.textWidth(text, RunwayStyle.labelFont), in: width, stop: span.stop)
+            let label = Text(text).font(Font(RunwayStyle.labelFont)).foregroundStyle(RunwayPalette.label).fixedSize()
+            if span.stop == .blocked {
+                HStack(spacing: RunwayStyle.labelGap) {
+                    Rectangle().fill(RunwayPalette.blocked).frame(height: 2)
+                    if fits {
+                        label
+                        Rectangle().fill(RunwayPalette.blocked).frame(height: 2)
+                    }
+                }
+                .frame(width: width)
+            } else {
+                ends(isFirst, isLast, radius: style.corner)
+                    .fill(RunwayPalette.paid)
+                    .frame(width: width, height: style.barHeight)
+                    .overlay { if fits { label } }
+            }
+        }
+    }
+
+    private func ends(_ leading: Bool, _ trailing: Bool, radius: CGFloat) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: leading ? radius : 0, bottomLeadingRadius: leading ? radius : 0, bottomTrailingRadius: trailing ? radius : 0,
+            topTrailingRadius: trailing ? radius : 0, style: .continuous
+        )
+    }
+}

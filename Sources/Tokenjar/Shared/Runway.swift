@@ -27,6 +27,7 @@ struct Runway: Equatable {
         var window: UsageWindow
         /// In order and apart from each other, but they can run past the 7 days.
         var spans: [Span]
+        /// `.distantFuture` for a limit that has not started.
         var resetsAt: Date
         var isStale: Bool
     }
@@ -47,7 +48,7 @@ struct Runway: Equatable {
             let label = title.label ?? title.provider
             var scopes: [(name: String, shortName: String, windows: [UsageWindow])] = []
             if let pools = WindowPoolGroup.groups(for: snapshot) {
-                for pool in pools {
+                for pool in pools where !pool.isIdle {
                     let name = sharesProvider ? "\(label) \(pool.name)" : pool.name
                     scopes.append((name, name, pool.items.map(\.window)))
                 }
@@ -56,10 +57,11 @@ struct Runway: Equatable {
                 scopes = [(title.name, sharesProvider ? label : title.provider, snapshot.windows.filter { !$0.id.contains(":") })]
             }
             for scope in scopes {
-                guard let window = longLimit(in: scope.windows, config: config.menuBar, now: now), let resetsAt = window.resetsAt else { continue }
+                guard let window = longLimit(in: scope.windows, config: config.menuBar, now: now) else { continue }
                 lanes.append(Lane(
                     id: "\(account.id)|\(window.id)", provider: account.provider, name: scope.name, shortName: scope.shortName, window: window,
-                    spans: spans(of: window, among: scope.windows, config: config.menuBar, now: now), resetsAt: resetsAt,
+                    spans: spans(of: window, among: scope.windows, config: config.menuBar, now: now),
+                    resetsAt: window.notStarted ? .distantFuture : window.resetsAt ?? .distantFuture,
                     isStale: status.isStale(now: now, refreshMinutes: account.refreshMinutes ?? config.refreshMinutes)
                 ))
             }
@@ -70,7 +72,9 @@ struct Runway: Equatable {
 
     private static func longLimit(in windows: [UsageWindow], config: MenuBarConfig, now: Date) -> UsageWindow? {
         let long = windows.filter { ($0.windowMinutes ?? 0) >= 1_440 && $0.limitStyle != .extras && !$0.hasReset(now: now) }
+        // Started limits first: an untouched one says only that there is room.
         return BurnUpChart.chartWindow(in: long, verdictWindowID: PaceVerdict.make(windows: long, config: config, now: now)?.window.id)
+            ?? long.first(where: \.notStarted)
     }
 
     private static func spans(of window: UsageWindow, among windows: [UsageWindow], config: MenuBarConfig, now: Date) -> [Span] {

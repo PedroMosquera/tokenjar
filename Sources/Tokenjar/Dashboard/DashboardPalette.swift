@@ -62,7 +62,7 @@ enum DashboardPalette {
         spend.indices.contains(index) ? spend[index] : other
     }
 
-    private nonisolated static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+    nonisolated static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             return rgb(isDark ? dark : light)

@@ -53,11 +53,17 @@ struct AccountCard: View {
         }
         .padding(PopoverView.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.separator.opacity(0.6), lineWidth: 0.5)
-        }
+        .popoverCard()
+    }
+}
+
+extension View {
+    func popoverCard() -> some View {
+        background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.separator.opacity(0.6), lineWidth: 0.5)
+            }
     }
 }
 

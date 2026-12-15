@@ -99,7 +99,6 @@ struct RunwayLaneTests {
 
     @Test(arguments: [
         window("spend-cap", used: 100, resetIn: 3 * day, style: .extras),
-        window("weekly", used: 0, resetIn: 7 * day, notStarted: true),
         window("weekly", used: 80, resetIn: nil),
         window("weekly", used: 80, minutes: nil, resetIn: 3 * day),
         window("weekly", used: 80, resetIn: -60),
@@ -108,6 +107,15 @@ struct RunwayLaneTests {
     func noLaneWithoutALongLimitThatIsRunning(window: UsageWindow) throws {
         let made = try #require(runway([("a", .claude, "Work", [window]), ("b", .codex, "Pro", [calm]), ("c", .kimi, "Kimi", [calm])]))
         #expect(made.lanes.map(\.id) == ["b|weekly", "c|weekly"])
+    }
+
+    @Test(arguments: [7 * day, nil])
+    func anAccountWhoseWeekHasNotStartedHasRoomAllWeek(resetIn: TimeInterval?) throws {
+        let idle = try lane([window("session", "5-hour", used: 2, minutes: 300, resetIn: 4 * 3_600), window("weekly", used: 0, resetIn: resetIn, notStarted: true)])
+        #expect(idle.spans.isEmpty)
+        #expect(idle.sentence(now: now) == "Room for the next 7 days")
+        let running = try lane([window("weekly", used: 0, resetIn: 7 * day, notStarted: true), window("monthly", "Month", used: 61, minutes: month, resetIn: 14 * day)])
+        #expect(running.window.id == "monthly")
     }
 
     @Test func eachStartedPoolGetsALane() throws {
@@ -173,7 +181,10 @@ struct RunwayLookAheadTests {
 
     @Test func aStopCountsFromItsStartUpToItsEnd() {
         let lane = Self.lane("Work", spans: [Self.span])
-        #expect([day - 1, day, 2 * day - 1, 2 * day].map { lane.stop(at: now.addingTimeInterval($0)) } == [nil, .blocked, .blocked, nil])
+        #expect(lane.stop(at: Self.span.from.addingTimeInterval(-1)) == nil)
+        #expect(lane.stop(at: Self.span.from) == .blocked)
+        #expect(lane.stop(at: Self.span.to.addingTimeInterval(-1)) == .blocked)
+        #expect(lane.stop(at: Self.span.to) == nil)
     }
 
     @Test func theTitleCountsWhoIsAtTheirLimitThen() {
@@ -210,6 +221,8 @@ struct RunwayLookAheadTests {
 
     @Test func positionsStayInsideTheSevenDays() {
         let runway = Self.runway([Self.lane("A")])
-        #expect([-day, 0, 3.5 * day, 7 * day, 20 * day].map { runway.fraction(now.addingTimeInterval($0)) } == [0, 0, 0.5, 1, 1])
+        let offsets: [TimeInterval] = [-86_400, 0, 302_400, 604_800, 1_728_000]
+        let fractions: [Double] = offsets.map { runway.fraction(now.addingTimeInterval($0)) }
+        #expect(fractions == [0, 0, 0.5, 1, 1])
     }
 }
