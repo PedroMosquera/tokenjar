@@ -112,7 +112,8 @@ final class AntigravityHistoryScannerTests {
         _ = try writeTranscript(Self.transcript + added, conversation: ".gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000002")
         let byKey = Dictionary(grouping: try scan().events, by: \.dedupeKey)
         #expect(byKey.count == 3)
-        #expect(byKey.values.compactMap(\.first?.inputTokens).reduce(0, +) == 9427 + 2575 + 10)
+        let counted: [Int] = byKey.values.compactMap { $0.first?.inputTokens }
+        #expect(counted.sorted() == [10, 2575, 9427])
     }
 
     /// `/rewind` goes back to an earlier prompt, so a step number can come round again.
