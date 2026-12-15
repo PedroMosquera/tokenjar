@@ -26,9 +26,8 @@ struct BurnUpChart: View {
     private var hover: Date? { hoverState.wrappedValue }
 
     /// The window the verdict line judges when it lasts a day or more, so the chart never contradicts the line
-    /// above it. Otherwise the weekly window, else the longest one (breaking equal lengths by highest used %, then
-    /// sooner reset, so multi-pool providers chart the busiest pool rather than an idle first one); nil when no window
-    /// has a known cycle.
+    /// above it. Otherwise the weekly window, else the longest, and among equals the busiest, so an idle pool listed
+    /// first is not the one charted. nil when no window has a known cycle.
     static func chartWindow(in windows: [UsageWindow], verdictWindowID: String? = nil) -> UsageWindow? {
         let candidates = windows.filter { !$0.notStarted && $0.resetsAt != nil && ($0.windowMinutes ?? 0) > 0 }
         if let verdictWindowID, let judged = candidates.first(where: { $0.id == verdictWindowID && ($0.windowMinutes ?? 0) >= 1_440 }) {

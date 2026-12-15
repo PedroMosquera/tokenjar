@@ -128,6 +128,14 @@ struct WindowTileTextTests {
         #expect(WindowTileText.help(reset, now: now) == "5-hour has reset; the next check shows the new cycle.")
     }
 
+    /// A full 5-hour window is the most urgent verdict, and the tile leaves that one to the countdown.
+    @Test func aFullWindowDoesNotHideItsPoolsWeeklyRunOut() throws {
+        let full = window("5-hour", used: 100, minutes: 300, elapsed: 0.5)
+        let week = window("Week", used: 80, minutes: 10_080, elapsed: 0.5)
+        #expect(WindowTileText.verdict([full, week], config: config, now: now)?.window.id == "Week")
+        #expect(WindowTileText.verdict([full], config: config, now: now) == nil)
+    }
+
     @Test func helpGivesTheEvenPaceAndTheResetTime() {
         let week = UsageWindow(id: "weekly", label: "Week", usedPercent: 40, windowMinutes: 10_080, resetsAt: now.addingTimeInterval(3.5 * 86_400))
         let help = WindowTileText.help(week, now: now)

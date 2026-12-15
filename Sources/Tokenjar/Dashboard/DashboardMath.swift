@@ -214,7 +214,7 @@ nonisolated enum DashboardMath {
         TokenKind.allCases.reduce(0) { $0 + tokens(row, $1) }
     }
 
-    /// Output with reasoning counted once: Claude Code and Codex include reasoning in output, while opencode stores it
+    /// Output with reasoning counted once: every other harness includes reasoning in output, while opencode stores it
     /// beside output (its `tokens.total` is input, output, reasoning and cache), so only opencode's is added.
     static func outputTokens(_ row: DailyUsageRow) -> Int {
         row.outputTokens + (row.harness == .opencode ? row.reasoningTokens : 0)

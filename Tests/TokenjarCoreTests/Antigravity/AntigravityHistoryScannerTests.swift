@@ -90,6 +90,40 @@ final class AntigravityHistoryScannerTests {
         #expect(try scan(first.checkpoints).events.map(\.inputTokens) == [9427])
     }
 
+    /// agy rewrites a transcript in place when it compacts the context, so the file can end up past the old offset.
+    @Test func aTranscriptRewrittenLongerInPlaceIsReadFromTheStart() throws {
+        let file = try writeTranscript()
+        let first = try scan()
+        let rewritten = (1...8).map {
+            #"{"step_index":\#($0),"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T20:00:0\#($0)Z","model":"gemini-4-neon-high","input_tokens":\#($0)000,"cache_read_tokens":0,"output_tokens":50}"#
+        }.joined(separator: "\n") + "\n"
+        #expect(rewritten.utf8.count > Self.transcript.utf8.count)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data(rewritten.utf8))
+        try handle.close()
+        #expect(try scan(first.checkpoints).events.map(\.inputTokens) == (1...8).map { $0 * 1000 })
+    }
+
+    /// `/fork` copies the parent's lines into a new conversation folder.
+    @Test func aForkDoesNotCountItsParentsResponsesAgain() throws {
+        _ = try writeTranscript()
+        let added = #"{"step_index":5,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:09:00Z","model":"gemini-4-neon-high","input_tokens":10,"cache_read_tokens":0,"output_tokens":1}"# + "\n"
+        _ = try writeTranscript(Self.transcript + added, conversation: ".gemini/antigravity-cli/brain/00000000-0000-0000-0000-000000000002")
+        let byKey = Dictionary(grouping: try scan().events, by: \.dedupeKey)
+        #expect(byKey.count == 3)
+        #expect(byKey.values.compactMap(\.first?.inputTokens).reduce(0, +) == 9427 + 2575 + 10)
+    }
+
+    /// `/rewind` goes back to an earlier prompt, so a step number can come round again.
+    @Test func twoResponsesAtTheSameStepAreBothCounted() throws {
+        _ = try writeTranscript([
+            #"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:00:00Z","model":"gemini-4-neon-high","input_tokens":1000,"cache_read_tokens":0,"output_tokens":100}"#,
+            #"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-11-23T19:05:00Z","model":"gemini-4-neon-high","input_tokens":900,"cache_read_tokens":0,"output_tokens":300}"#,
+        ].joined(separator: "\n") + "\n")
+        #expect(Set(try scan().events.map(\.dedupeKey)).count == 2)
+    }
+
     @Test func checkpointKeysAndSharedSourceKeyHoldNoPath() throws {
         _ = try writeTranscript()
         let keys = try scan().checkpoints.keys

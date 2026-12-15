@@ -10,36 +10,7 @@ public struct AntigravityUsageFetcher: UsageFetcher {
     static let usageCommand = (arguments: ["-p", "/usage", "--output-format", "json"], timeout: TimeInterval(100), outputLimit: 1 << 20)
     public static let modelTurnMessage = "Antigravity ran /usage as a prompt, which spends quota. Checks for this account are paused until agy updates or you click Try Once More."
 
-    /// Remembers supported `agy` versions keyed by the binary's fingerprint (resolved path, size and mtime), so repeat
-    /// polls skip spawning `agy --version` until the binary changes. Only supported versions are cached.
-    final class VersionCache: @unchecked Sendable {
-        static let shared = VersionCache()
-
-        private let lock = NSLock()
-        private var versions: [String: [Int]] = [:]
-
-        func version(for fingerprint: String) -> [Int]? {
-            lock.lock()
-            defer { lock.unlock() }
-            return versions[fingerprint]
-        }
-
-        func store(_ version: [Int], for fingerprint: String) {
-            lock.lock()
-            defer { lock.unlock() }
-            versions[fingerprint] = version
-        }
-    }
-
-    private let versionCache: VersionCache?
-
-    public init() {
-        self.versionCache = .shared
-    }
-
-    init(versionCache: VersionCache?) {
-        self.versionCache = versionCache
-    }
+    public init() {}
 
     public func fetch(_ account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot {
         guard let agy = context.cli.locate("agy") else { throw FetchError.cliNotFound("agy") }
@@ -47,23 +18,18 @@ public struct AntigravityUsageFetcher: UsageFetcher {
         let probe = context.paths.probeDirectory
         _ = try? context.paths.createProbeDirectory()
 
-        let fingerprint = CLILocator.binaryFingerprint(of: agy)
-        let cachedVersion = fingerprint.flatMap { versionCache?.version(for: $0) }
-        if cachedVersion == nil {
-            let versionRun = try await context.process.run(
-                agy, arguments: Self.versionCommand.arguments, environment: environment, currentDirectory: probe,
-                stdin: nil, timeout: Self.versionCommand.timeout, outputLimit: Self.versionCommand.outputLimit
-            )
-            if versionRun.timedOut { throw FetchError.timeout }
-            // agy before 1.1.11 has no non-interactive slash commands and can send "/usage" to the model as a
-            // prompt, which spends quota. A failed or unreadable version check is refused for the same reason.
-            guard versionRun.exitCode == 0, let version = Self.version(in: Self.text(versionRun.stdout)) else {
-                throw FetchError.unsupported("Could not read the agy version")
-            }
-            guard Self.isSupported(version) else {
-                throw FetchError.cliTooOld(name: "agy", minimum: Self.minimumVersionString)
-            }
-            if let fingerprint { versionCache?.store(version, for: fingerprint) }
+        let versionRun = try await context.process.run(
+            agy, arguments: Self.versionCommand.arguments, environment: environment, currentDirectory: probe,
+            stdin: nil, timeout: Self.versionCommand.timeout, outputLimit: Self.versionCommand.outputLimit
+        )
+        if versionRun.timedOut { throw FetchError.timeout }
+        // agy before 1.1.11 has no non-interactive slash commands and can send "/usage" to the model as a prompt, which
+        // spends quota. A failed or unreadable version is refused too, and none is cached: a shim hides a changed agy.
+        guard versionRun.exitCode == 0, let version = Self.version(in: Self.text(versionRun.stdout)) else {
+            throw FetchError.unsupported("Could not read the agy version")
+        }
+        guard Self.isSupported(version) else {
+            throw FetchError.cliTooOld(name: "agy", minimum: Self.minimumVersionString)
         }
 
         let usageRun = try await context.process.run(
@@ -73,8 +39,8 @@ public struct AntigravityUsageFetcher: UsageFetcher {
         if usageRun.timedOut { throw FetchError.timeout }
         guard usageRun.exitCode == 0 else {
             let combined = Self.text(usageRun.stdout + usageRun.stderr)
-            if Self.mentionsSignIn(combined) { throw FetchError.notSignedIn }
             if Self.mentionsNetworkFailure(combined) { throw FetchError.network("agy could not reach Antigravity") }
+            if Self.mentionsSignIn(combined) { throw FetchError.notSignedIn }
             throw FetchError.parse("agy exited with status \(usageRun.exitCode)")
         }
         let now = context.now()
@@ -112,8 +78,8 @@ extension AntigravityUsageFetcher {
         guard let root = jsonRoot(data) else { throw FetchError.parse("agy /usage output is not JSON") }
         guard let groups = firstValue(forKey: "groups", in: root, as: [[String: Any]].self) else {
             if let error = firstValue(forKey: "error", in: root, as: Any.self).flatMap(errorText) {
-                if mentionsSignIn(error) { throw FetchError.notSignedIn }
                 if mentionsNetworkFailure(error) { throw FetchError.network("agy could not reach Antigravity") }
+                if mentionsSignIn(error) { throw FetchError.notSignedIn }
                 throw FetchError.parse("agy /usage reported an error")
             }
             if let message = firstValue(forKey: "data", in: root, as: [String: Any].self)?["message"] as? String, !message.isEmpty {
@@ -223,7 +189,7 @@ extension AntigravityUsageFetcher {
         return nil
     }
 
-    /// Only for matching sign-in wording; never logged or shown, since agy may echo account details here.
+    /// Only for matching known wording; never logged or shown, since agy may echo account details here.
     private static func errorText(_ value: Any) -> String? {
         if let message = value as? String { return message.isEmpty ? nil : message }
         guard let object = value as? [String: Any], let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }

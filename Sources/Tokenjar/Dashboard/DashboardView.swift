@@ -478,7 +478,7 @@ private struct DashboardDetail: View {
     }
 
     private var spendSubtitle: String {
-        // Claude Code and Codex count reasoning as output and opencode's is added to it, so every harness reads alike.
+        // opencode's reasoning is added to its output and the others already include it, so every harness reads alike.
         if grouping == nil { return "Tokens per day, \(range.dayCaption) · output includes reasoning" }
         return breakdown.isEstimate
             ? "API-equivalent cost per day, \(range.dayCaption) · est. from public prices"
@@ -646,7 +646,7 @@ private struct WindowTile: View {
                     .lineLimit(1)
             }
             // Its own line, not appended to the countdown: at three or four tiles a row the gap would truncate.
-            if let verdict = WindowTileText.verdict(window, config: config, now: now) {
+            if let verdict = WindowTileText.verdict([window], config: config, now: now) {
                 VerdictLine(verdict: verdict, severity: verdict.severity(config: config, now: now), showsWindow: false)
                     .font(.caption)
             }
@@ -677,7 +677,7 @@ private struct PoolWindowTile: View {
     private var now: Date { model.now }
 
     var body: some View {
-        let verdict = PaceVerdict.make(windows: group.items.map(\.window), config: config, now: now)
+        let verdict = WindowTileText.verdict(group.items.map(\.window), config: config, now: now)
         VStack(alignment: .leading, spacing: 8) {
             Text(group.name)
                 .font(.caption.weight(.semibold))
@@ -729,9 +729,7 @@ private struct PoolWindowTile: View {
                 .accessibilityLabel(window.label)
                 .accessibilityValue(WindowTileText.accessibilityValue(window, config: config, now: now))
             }
-            if let verdict, case .exhausted = verdict.kind {
-                EmptyView()
-            } else if let verdict {
+            if let verdict {
                 let shortLead = group.items.first { $0.window.id == verdict.window.id }?.shortLabel
                 VerdictLine(
                     verdict: verdict, severity: verdict.severity(config: config, now: now),
@@ -772,7 +770,7 @@ enum WindowTileText {
         if window.hasReset(now: now) { return "reset, updating" }
         var parts = ["\(Format.percent(window.usedPercent)) used"]
         if let resetsAt = window.resetsAt { parts.append("resets in \(Format.spokenDuration(resetsAt.timeIntervalSince(now)))") }
-        if let verdict = verdict(window, config: config, now: now) { parts.append(verdict.clause) }
+        if let verdict = verdict([window], config: config, now: now) { parts.append(verdict.clause) }
         return parts.joined(separator: ", ")
     }
 
@@ -786,11 +784,9 @@ enum WindowTileText {
         return parts.joined(separator: ", ")
     }
 
-    /// None for a full window: "Limit reached, resets in" would only repeat the countdown.
-    static func verdict(_ window: UsageWindow, config: MenuBarConfig, now: Date) -> PaceVerdict? {
-        guard let verdict = PaceVerdict.make(windows: [window], config: config, now: now) else { return nil }
-        if case .exhausted = verdict.kind { return nil }
-        return verdict
+    /// Leaves out full windows: "Limit reached, resets in" would only repeat the countdown.
+    static func verdict(_ windows: [UsageWindow], config: MenuBarConfig, now: Date) -> PaceVerdict? {
+        PaceVerdict.make(windows: windows.filter { !$0.isFull }, config: config, now: now)
     }
 }
 

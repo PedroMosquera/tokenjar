@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TokenjarCore
 
@@ -50,7 +51,13 @@ nonisolated struct ProbeLatch: Codable, Equatable {
     /// path and npm rewrites the file, so either kind of update changes it. Hashed because the path holds the
     /// user's home folder name.
     static func fingerprint(ofBinaryAt url: URL?) -> String? {
-        CLILocator.binaryFingerprint(of: url)
+        guard let url else { return nil }
+        let resolved = url.resolvingSymlinksInPath()
+        let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
+        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let digest = SHA256.hash(data: Data("\(resolved.path)|\(size)|\(modified)".utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     func isLatched(_ accountID: String) -> Bool {

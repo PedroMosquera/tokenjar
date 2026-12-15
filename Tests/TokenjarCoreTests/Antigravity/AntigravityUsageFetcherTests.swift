@@ -60,27 +60,15 @@ final class AntigravityUsageFetcherTests {
         #expect(runner.calls.map(\.arguments) == [["--version"]])
     }
 
-    @Test func cachesSupportedVersionUntilTheBinaryChanges() async throws {
-        let cache = AntigravityUsageFetcher.VersionCache()
+    /// A wrapper script or version-manager shim keeps its own path, size and date while the agy behind it changes.
+    @Test func everyCheckReadsTheVersionAgain() async throws {
         let usage = output(try fixtureText("Antigravity/usage-snake.json"))
-        let runner = agy(version: output("agy 1.5.15"), usage: usage)
+        let runner = agy(usage: usage)
         let context = try context(runner)
-        let fetcher = AntigravityUsageFetcher(versionCache: cache)
-
-        _ = try await fetcher.fetch(account, context: context)
-        _ = try await fetcher.fetch(account, context: context)
+        _ = try await AntigravityUsageFetcher().fetch(account, context: context)
+        _ = try await AntigravityUsageFetcher().fetch(account, context: context)
         #expect(runner.calls.map(\.arguments) == [
             ["--version"], ["-p", "/usage", "--output-format", "json"],
-            ["-p", "/usage", "--output-format", "json"],
-        ])
-
-        // Rewriting the binary changes its size and fingerprint, so the next check re-verifies --version.
-        let binary = home.appending(path: "bin/agy")
-        try Data("#!/bin/sh\n# 1.6.0\n".utf8).write(to: binary)
-        _ = try await fetcher.fetch(account, context: context)
-        #expect(runner.calls.map(\.arguments) == [
-            ["--version"], ["-p", "/usage", "--output-format", "json"],
-            ["-p", "/usage", "--output-format", "json"],
             ["--version"], ["-p", "/usage", "--output-format", "json"],
         ])
     }
@@ -120,6 +108,8 @@ final class AntigravityUsageFetcherTests {
         (output("", stderr: "Post https://example.invalid: dial tcp 10.0.0.1:443: connect: connection refused\n", exitCode: 1), .network("agy could not reach Antigravity")),
         (output("", stderr: "lookup api.example.invalid: no such host\n", exitCode: 1), .network("agy could not reach Antigravity")),
         (output("", stderr: "stream closed: unexpected EOF\n", exitCode: 1), .network("agy could not reach Antigravity")),
+        (output("", stderr: "failed to authenticate: dial tcp: lookup api.example.invalid: no such host\n", exitCode: 1), .network("agy could not reach Antigravity")),
+        (output(#"{"error":{"message":"login check failed: connection refused"}}"#), .network("agy could not reach Antigravity")),
         (output("", stderr: "internal error: placeholder detail\n", exitCode: 2), .parse("agy exited with status 2")),
         (output("", exitCode: 15, timedOut: true), .timeout),
         (output(#"{"error":{"code":"UNAUTHENTICATED","message":"Please sign in"}}"#), .notSignedIn),
