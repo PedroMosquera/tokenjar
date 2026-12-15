@@ -195,9 +195,10 @@ struct RunwayLanes: View {
     private var axis: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
+            let weekday: Date.FormatStyle.Symbol.Weekday = width / 7 < 28 ? .narrow : .abbreviated
             ForEach(RunwayStyle.days(runway), id: \.self) { day in
                 let x = width * runway.fraction(day)
-                let name = day.formatted(.dateTime.weekday(.abbreviated))
+                let name = day.formatted(.dateTime.weekday(weekday))
                 Rectangle()
                     .fill(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.07))
                     .frame(width: 0.5, height: proxy.size.height)

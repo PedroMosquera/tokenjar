@@ -112,6 +112,9 @@ enum SnapshotRenderer {
                 lane(0, "A very long account name that cannot fit", .claude, stop: (120, 400, .overLimit), resetIn: 400), lane(1, "Resets soon", .codex, resetIn: 0.5),
                 lane(2, "Blocked for 20m", .copilot, stop: (0, 0.3, .blocked), resetIn: 0.3), lane(3, "Ends at the edge", .kimi, stop: (160, 167, .extraUsage), resetIn: 167),
             ]),
+            ("long-pools", ["Google Personal Gemini", "Google Personal Claude and GPT", "Google Work Gemini"].enumerated().map { index, name in
+                lane(index, name, .antigravity, stop: index == 1 ? (40, 110, .blocked) : nil, resetIn: 110)
+            }),
         ]
         return cases.map { ($0.0, Runway(now: now, end: now.addingTimeInterval(Runway.length), lanes: $0.1)) }
     }

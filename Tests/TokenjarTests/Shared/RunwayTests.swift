@@ -99,8 +99,27 @@ struct RunwayLaneTests {
         }
     }
 
+    @Test func everyLongLimitThatWillRunOutIsDrawn() throws {
+        let week = window("weekly", used: 80, resetIn: 2 * day), month = window("monthly", "Month", used: 80, minutes: month, resetIn: 14 * day)
+        let runOuts: [Date] = [week, month].compactMap { window in
+            guard case .runsOut(_, let at) = PaceVerdict.make(windows: [window], config: MenuBarConfig(), now: now)?.kind else { return nil }
+            return at
+        }
+        try #require(runOuts.count == 2)
+        let made = try lane([week, month])
+        #expect(made.spans.map(\.from) == runOuts)
+        #expect(made.spans.map(\.to) == [now.addingTimeInterval(2 * day), now.addingTimeInterval(14 * day)])
+        #expect(made.resetsAt == now.addingTimeInterval(14 * day))
+    }
+
+    @Test func aFullLimitCanOutlastTheOneTheLaneFollows() throws {
+        let made = try lane([window("weekly", used: 100, resetIn: 3_600), window("session", "5-hour", used: 100, minutes: 300, resetIn: 4 * 3_600)])
+        #expect(made.window.id == "weekly")
+        #expect(made.resetsAt == now.addingTimeInterval(4 * 3_600))
+    }
+
     @Test func aFullLimitThatBillsGivesWayToOneThatBlocks() throws {
-        let made = try lane([window("weekly", used: 100, resetIn: day), window("monthly", "Month", used: 100, minutes: month, resetIn: 5 * day, style: .credits)])
+        let made = try lane([window("monthly", "Month", used: 100, minutes: month, resetIn: 5 * day, style: .credits), window("weekly", used: 100, resetIn: day)])
         #expect(made.spans == [
             Runway.Span(from: now, to: now.addingTimeInterval(day), stop: .blocked),
             Runway.Span(from: now.addingTimeInterval(day), to: now.addingTimeInterval(5 * day), stop: .extraUsage),
@@ -121,9 +140,10 @@ struct RunwayLaneTests {
         #expect(try lane([window(UsageWindow.spendCapID, "Spend limit", used: 35, minutes: month, resetIn: 21 * day, style: .overage)]).spans.isEmpty)
     }
 
-    @Test func aFullLimitWithNoResetDateHasNoLane() throws {
+    @Test(arguments: [nil, .credits, .overage] as [LimitStyle?])
+    func aFullLimitWithNoResetDateHasNoLane(style: LimitStyle?) throws {
         let made = try #require(runway([
-            ("a", .codex, "Pro", [calm, window(UsageWindow.spendCapID, "Spend cap", used: 100, minutes: nil, resetIn: nil)]),
+            ("a", .codex, "Pro", [calm, window("session", "5-hour", used: 100, minutes: 300, resetIn: nil, style: style)]),
             ("b", .kimi, "Kimi", [calm]), ("c", .claude, "Work", [calm]),
         ]))
         #expect(made.lanes.map(\.id) == ["b|weekly", "c|weekly"])

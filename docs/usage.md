@@ -46,7 +46,7 @@ Clicking the menu bar item opens the popover, with one card per account.
 
 - A blue bar means room at today's pace. An orange line marked "Blocked" runs from the moment a limit fills up until it resets. A tinted bar marked "Extra" or "Over" means you can go on, but that use is billed. An orange minus in front of a lane means a limit is full right now but resets too soon to show on this scale, such as a 5-hour one.
 - The vertical mark is the reset. After it the bar turns thin and pale, because Tokenjar does not guess what you will use next.
-- A lane follows the account's weekly or monthly limit, whichever is more urgent. Antigravity gets one lane per quota pool. A limit for a single model has no lane, since the other models go on.
+- A lane covers the account's weekly and monthly limits together, and shorter ones, such as a 5-hour limit, while they are full. Antigravity gets one lane per quota pool. A limit for a single model has no lane, since the other models go on.
 - Hold the pointer over a lane for the exact times.
 
 Command-R refreshes, and a click outside the popover or Escape closes it.

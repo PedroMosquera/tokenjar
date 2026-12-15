@@ -2,7 +2,7 @@ import Foundation
 import TokenjarCore
 
 /// The next 7 days with one lane per limit that can stop work on its own: an account's long limit, or one per quota
-/// pool. It shows every limit that is full now, and the run-out `PaceVerdict` gives for the one it follows.
+/// pool. It shows every limit that is full now, and every run-out `PaceVerdict` gives for a long one.
 struct Runway: Equatable {
     enum Stop: Equatable {
         case blocked
@@ -27,7 +27,7 @@ struct Runway: Equatable {
         var window: UsageWindow
         /// In order and apart from each other, but they can run past the 7 days.
         var spans: [Span]
-        /// When `window` and every limit that is full now have reset; `.distantFuture` for a limit that has not started.
+        /// When `window` and every limit in `spans` have reset; `.distantFuture` for a limit that has not started.
         var resetsAt: Date
         var isStale: Bool
     }
@@ -60,14 +60,15 @@ struct Runway: Equatable {
             for scope in scopes {
                 let windows = scope.windows.filter { $0.limitStyle != .extras && !$0.hasReset(now: now) }
                 // Without its reset date, a full limit can be neither drawn nor left out.
-                guard !windows.contains(where: { $0.isFull && $0.resetsAt == nil }),
+                guard !windows.contains(where: { $0.usedPercent >= 100 && $0.limitStyle != .share && $0.resetsAt == nil }),
                       let window = longLimit(in: windows, config: config.menuBar, now: now) else { continue }
-                let full = windows.filter { $0.usedPercent >= 100 }.compactMap { stopSpan(of: $0, config: config.menuBar, now: now) }
+                // The pace of a short limit says nothing about days ahead, so it counts only while full.
+                let stops = windows.filter { $0.usedPercent >= 100 || ($0.windowMinutes ?? 0) >= 1_440 }.compactMap { stopSpan(of: $0, config: config.menuBar, now: now) }
                 let resetsAt = window.notStarted ? .distantFuture : window.resetsAt ?? .distantFuture
                 lanes.append(Lane(
                     id: "\(account.id)|\(window.id)", provider: account.provider, name: scope.name, shortName: scope.shortName, window: window,
-                    spans: joined(full + [stopSpan(of: window, config: config.menuBar, now: now)].compactMap { $0 }),
-                    resetsAt: full.map(\.to).reduce(resetsAt, max),
+                    spans: joined(stops),
+                    resetsAt: stops.map(\.to).reduce(resetsAt, max),
                     isStale: status.isStale(now: now, refreshMinutes: account.refreshMinutes ?? config.refreshMinutes)
                 ))
             }
