@@ -214,14 +214,14 @@ struct PriceTableTests {
         #expect(PriceTable.load(bundled: Self.bundled, override: nil).planPrice(provider: provider, plan: plan) == nil)
     }
 
-    /// Anthropic's footnotes under the model table at platform.claude.com/docs/en/about-claude/pricing set cache reads at
-    /// 0.025x input for Fable 5.1 and 0.05x for Opus 5.5 and Sonnet 5.5. OpenAI publishes 0.05x for gpt-6.1-sol and no
-    /// cached rate for gpt-5.5-pro. These look like typos of the usual 0.1x and are not.
+    /// The multipliers below look like typos of the usual 0.1x and are not: Anthropic's are in the footnotes under its model
+    /// table, OpenAI's follow from its cached-input prices, and gpt-5.5-pro has no cached rate, so it bills as input.
     @Test func bundledCacheReadsKeepThePublishedMultipliers() throws {
         let file = try PriceFile.decode(Data(contentsOf: Self.bundled))
         let published: [String: Double] = [
-            "claude-fable-5-1": 0.025, "claude-opus-5-5": 0.05, "claude-opus-5-5+fast": 0.05, "claude-sonnet-5-5": 0.05, "gpt-6.1-sol": 0.05,
-            "gpt-5.5-pro": 1,
+            "claude-fable-5-2": 0.025, "claude-fable-5-2+fast": 0.025, "claude-fable-5-1": 0.025,
+            "claude-opus-5-5": 0.05, "claude-opus-5-5+fast": 0.05, "claude-sonnet-5-5": 0.05,
+            "gpt-6.3-astra": 0.05, "gpt-6.2-sol": 0.05, "gpt-6.1-sol": 0.05, "gpt-5.5-pro": 1,
         ]
         for (id, price) in file.models {
             let expected = published[id] ?? 0.1
@@ -261,7 +261,7 @@ struct PriceTableTests {
     }
 
     /// Fast mode publishes its own input and output rates, and prompt caching multipliers apply on top of them.
-    @Test(arguments: [("claude-opus-5-5", 8.0, 40.0), ("claude-opus-5", 10.0, 50.0)])
+    @Test(arguments: [("claude-fable-5-2", 16.0, 80.0), ("claude-opus-5-5", 8.0, 40.0), ("claude-opus-5", 10.0, 50.0)])
     func bundledTablePricesFastModeAtItsPublishedRates(model: String, input: Double, output: Double) throws {
         let loaded = PriceTable.load(bundled: Self.bundled, override: nil)
         let standard = try #require(loaded.price(for: model))
@@ -288,10 +288,22 @@ struct PriceTableTests {
         }
     }
 
-    /// Model ids Claude Code and Codex wrote to their logs as of 2026-10-10.
+    /// Fable 5.2 costs less than 5.1, and gpt-6.3-astra less than gpt-6-astra, so neither can borrow its sibling's rates.
     @Test(arguments: [
-        "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5", "claude-fable-5-1", "claude-fable-5", "claude-haiku-5-5",
-        "claude-haiku-4-5-20251001", "gpt-5.5", "gpt-6.1-sol", "gpt-6-astra",
+        ("claude-fable-5-2", [8.0, 40, 0.2, 10, 16]),
+        ("gpt-6.3-astra", [8, 40, 0.4, 10, 10]),
+        ("gpt-6.2-sol", [2, 10, 0.1, 2.5, 2.5]),
+        ("gpt-6-luna", [0.1, 0.5, 0.01, 0.125, 0.125]),
+    ])
+    func bundledTablePricesNewerModelsAtTheirOwnRates(model: String, rates: [Double]) throws {
+        let price = try #require(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model))
+        #expect([price.input, price.output, price.cacheRead, price.cacheWrite5m, price.cacheWrite1h] == rates)
+    }
+
+    /// Model ids Claude Code and Codex wrote to their logs as of 2026-12-15.
+    @Test(arguments: [
+        "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+        "claude-haiku-5-5", "claude-haiku-4-5-20251001", "gpt-5.5", "gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna",
     ])
     func bundledTablePricesModelsSeenLocally(model: String) {
         let loaded = PriceTable.load(bundled: Self.bundled, override: nil)
