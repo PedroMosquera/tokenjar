@@ -56,6 +56,24 @@ struct FormattingTests {
         #expect(clock(kathmanduDate(12, 3, 9, 15), now: now, spoken: true, locale: "en_US") == "December 3 9:15\u{202F}AM")
     }
 
+    private func past(_ date: Date) -> String {
+        Format.pastClockTime(date, now: kathmanduDate(11, 26, 12, 0), locale: Locale(identifier: "en_GB"), calendar: kathmandu)
+    }
+
+    @Test func aPastTimeOnTheSameDayIsTheClockAlone() {
+        #expect(past(kathmanduDate(11, 26, 10, 0)) == "10:00")
+    }
+
+    @Test func aPastTimeWithinSixDaysLeadsWithTheWeekday() {
+        #expect(past(kathmanduDate(11, 25, 23, 0)) == "Wed 23:00")
+        #expect(past(kathmanduDate(11, 20, 10, 0)) == "Fri 10:00")
+    }
+
+    /// The weekday alone would read as today.
+    @Test func aStartSevenDaysBackIsNamedByItsDate() {
+        #expect(past(kathmanduDate(11, 19, 13, 0)) == "19 Nov 13:00")
+    }
+
     /// Requests and money follow the locale, so token counts beside them must too, or "1.506" and "164.6M" share a row.
     @Test func tokensUseTheLocaleDecimalSeparator() {
         #expect(Format.tokens(1_506, locale: decimalComma) == "1,5k")

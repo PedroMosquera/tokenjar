@@ -14,20 +14,41 @@ enum Format {
     static func clockTime(
         _ date: Date, now: Date, spoken: Bool = false, atToday: Bool = true, locale: Locale = .current, calendar: Calendar = .current
     ) -> String {
-        let time = DateFormatter()
-        time.locale = locale
-        time.timeZone = calendar.timeZone
-        time.dateStyle = .none
-        time.timeStyle = .short
-        let clock = time.string(from: date)
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        let clock = clock(date, locale: locale, calendar: calendar)
+        let days = calendarDays(from: now, to: date, calendar: calendar)
         guard days > 0 else { return atToday ? "at \(clock)" : clock }
-        let day = DateFormatter()
-        day.locale = locale
-        day.timeZone = calendar.timeZone
         let template = days < 7 ? (spoken ? "EEEE" : "EEE") : (spoken ? "MMMMd" : "MMMd")
-        day.dateFormat = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: locale)
-        return "\(day.string(from: date)) \(clock)"
+        return "\(day(date, template: template, locale: locale, calendar: calendar)) \(clock)"
+    }
+
+    /// `clockTime` for a moment gone by: "14:30" on `now`'s calendar day, "Sat 01:47" up to six days back, "30 Nov 01:47"
+    /// from seven.
+    static func pastClockTime(_ date: Date, now: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
+        let clock = clock(date, locale: locale, calendar: calendar)
+        let days = calendarDays(from: date, to: now, calendar: calendar)
+        guard days > 0 else { return clock }
+        return "\(day(date, template: days < 7 ? "EEE" : "MMMd", locale: locale, calendar: calendar)) \(clock)"
+    }
+
+    private static func calendarDays(from: Date, to: Date, calendar: Calendar) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: from), to: calendar.startOfDay(for: to)).day ?? 0
+    }
+
+    private static func clock(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    private static func day(_ date: Date, template: String, locale: Locale, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: locale)
+        return formatter.string(from: date)
     }
 
     /// "3d 4h", "3d", "1h 48m", "2h", "12m", "<1m".
