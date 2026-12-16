@@ -86,6 +86,45 @@ struct AppModelLimitSplitTests {
         #expect(rig.model.limitSplit(for: rig.account, snapshot: snapshot(rig), windowID: "weekly", now: rig.now) == nil)
     }
 
+    /// The body of the run-out alert of a limit that goes from 10 % to 60 % with over a tenth of its cycle gone.
+    private func runOutAlert(_ rig: Rig, windowID: String, label: String, minutes: Int, resetIn: TimeInterval) throws -> String {
+        func result(_ used: Double) -> Result<UsageSnapshot, FetchError> {
+            let window = UsageWindow(id: windowID, label: label, usedPercent: used, windowMinutes: minutes, resetsAt: rig.now.addingTimeInterval(resetIn))
+            let week = UsageWindow(id: "weekly", label: "Week", usedPercent: 10, windowMinutes: 10_080, resetsAt: rig.now.addingTimeInterval(5 * Self.day))
+            let windows = windowID == "weekly" ? [window] : [window, week]
+            return .success(UsageSnapshot(accountID: rig.account.id, provider: .claude, plan: "Max", windows: windows, fetchedAt: rig.now, source: "test"))
+        }
+        _ = rig.model.alertOutcome(for: rig.account, result: result(10), now: rig.now)
+        let events = rig.model.alertOutcome(for: rig.account, result: result(60), now: rig.now).events
+        #expect(events.map(\.kind) == [.projectedExhaustion])
+        return try #require(events.first).body
+    }
+
+    @Test func theRunOutAlertNamesTheTopProject() throws {
+        let rig = rig()
+        try use(rig, "web-app", millions: 81, daysAgo: 1)
+        try use(rig, "api", millions: 19, daysAgo: 1)
+        let body = try runOutAlert(rig, windowID: "weekly", label: "Week", minutes: 10_080, resetIn: 5 * Self.day)
+        #expect(body.hasSuffix("). web-app is 81% of this Mac's use."))
+    }
+
+    @Test func belowHalfTheAlertNamesNoProject() throws {
+        let rig = rig()
+        try use(rig, "web-app", millions: 49, daysAgo: 1)
+        try use(rig, "api", millions: 30, daysAgo: 1)
+        try use(rig, "docs", millions: 21, daysAgo: 1)
+        let body = try runOutAlert(rig, windowID: "weekly", label: "Week", minutes: 10_080, resetIn: 5 * Self.day)
+        #expect(body.hasSuffix(")"))
+    }
+
+    @Test func aFiveHourRunOutNamesNoProject() throws {
+        let rig = rig()
+        try use(rig, "web-app", millions: 81, daysAgo: 0.05)
+        let body = try runOutAlert(rig, windowID: "session", label: "5-hour", minutes: 300, resetIn: 3 * Self.hour)
+        #expect(body.hasPrefix("5-hour"))
+        #expect(body.hasSuffix(")"))
+    }
+
     @Test func theOpenStateIsRememberedPerAccount() {
         let first = rig()
         #expect(!first.model.isLimitSplitExpanded("a"))

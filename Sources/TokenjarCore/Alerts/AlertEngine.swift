@@ -118,10 +118,11 @@ public enum AlertEngine {
     /// Windows whose reset time has passed are skipped. A not-started window never fires a threshold or a projection,
     /// but can still get a reset alert, because OpenCode Go reports a window that just reset as not started.
     /// `clock` formats the reset time in projection alerts; tests pass a fixed locale and time zone.
+    /// `runOutNote` adds a sentence to a window's projection alert, and is called only when one is about to be posted.
     public static func evaluate(
         account: AccountConfig, result: Result<UsageSnapshot, FetchError>, config: AppConfig,
         state: inout AlertState, now: Date, clock: Date.FormatStyle = Date.FormatStyle(date: .omitted, time: .shortened),
-        daily: DailySpend? = nil, locale: Locale = .autoupdatingCurrent
+        daily: DailySpend? = nil, runOutNote: (UsageWindow) -> String? = { _ in nil }, locale: Locale = .autoupdatingCurrent
     ) -> AlertOutcome {
         switch result {
         case .failure(let error):
@@ -137,7 +138,7 @@ public enum AlertEngine {
                 evaluate(
                     window, account: account, config: config, silent: silent, savedCopy: snapshot.liveCheckFailure != nil,
                     state: &state, now: now, clock: clock,
-                    money: window.id == UsageWindow.spendCapID ? snapshot.spendLimitMoney : nil, locale: locale, into: &outcome
+                    money: window.id == UsageWindow.spendCapID ? snapshot.spendLimitMoney : nil, runOutNote: runOutNote, locale: locale, into: &outcome
                 )
             }
             if let daily { evaluate(daily, account: account, silent: silent, state: &state, locale: locale, into: &outcome) }
@@ -164,7 +165,8 @@ public enum AlertEngine {
 
     private static func evaluate(
         _ window: UsageWindow, account: AccountConfig, config: AppConfig, silent: Bool, savedCopy: Bool,
-        state: inout AlertState, now: Date, clock: Date.FormatStyle, money: MoneyLine?, locale: Locale, into outcome: inout AlertOutcome
+        state: inout AlertState, now: Date, clock: Date.FormatStyle, money: MoneyLine?, runOutNote: (UsageWindow) -> String?, locale: Locale,
+        into outcome: inout AlertOutcome
     ) {
         // A finished cycle's numbers, e.g. from a stale fallback snapshot, would fire into the current cycle.
         if let resetsAt = window.resetsAt, resetsAt <= now { return }
@@ -249,7 +251,8 @@ public enum AlertEngine {
             case .credits: "will move to extra usage"
             case .share, .extras, nil: "will run out"
             }
-            let body = "\(window.label) \(verb) about \(margin) before it resets (\(resetsAt.formatted(clock)))"
+            let body = ["\(window.label) \(verb) about \(margin) before it resets (\(resetsAt.formatted(clock)))", runOutNote(window)]
+                .compactMap { $0 }.joined(separator: ". ")
             outcome.events.append(event(prefix + "projected", account, window, .projectedExhaustion, body))
         }
     }

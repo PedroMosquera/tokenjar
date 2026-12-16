@@ -796,11 +796,20 @@ final class AppModel {
         }
 
         let previousAlertState = alertState
-        let daily = (try? result.get()).flatMap { dailySpend(for: live ?? account, snapshot: $0, now: current) }
-        let outcome = AlertEngine.evaluate(account: live ?? account, result: result, config: config, state: &alertState, now: current, daily: daily)
+        let outcome = alertOutcome(for: live ?? account, result: result, now: current)
         notifications?.handle(outcome)
         if alertState != previousAlertState { saveAlertState() }
         return .applied(sampled: sampled)
+    }
+
+    func alertOutcome(for account: AccountConfig, result: Result<UsageSnapshot, FetchError>, now: Date) -> AlertOutcome {
+        let daily = (try? result.get()).flatMap { dailySpend(for: account, snapshot: $0, now: now) }
+        return AlertEngine.evaluate(
+            account: account, result: result, config: config, state: &alertState, now: now, daily: daily,
+            runOutNote: { window in
+                (try? result.get()).flatMap { limitSplit(for: account, snapshot: $0, windowID: window.id, now: now) }?.alertSentence
+            }
+        )
     }
 
     /// Added before the snapshot is stored, so its samples feed the Today bar and the dashboard as a seat's cap does.

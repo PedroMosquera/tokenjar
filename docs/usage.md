@@ -158,7 +158,7 @@ When a newer version exists, About links to its release notes on GitHub. Update 
 Alerts are local notifications. By default you get one when:
 
 - a window crosses 80% or 95%,
-- the pace says you will run out before the reset,
+- the pace says you will run out before the reset, naming the project when one made up at least half of this Mac's use in that weekly or monthly limit,
 - a provider resets a window early, so there is room again,
 - a source stops working,
 - with a daily budget on, a day first goes over it.

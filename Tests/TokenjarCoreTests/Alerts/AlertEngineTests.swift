@@ -27,11 +27,11 @@ struct AlertEngineTests {
 
     func run(
         _ state: inout AlertState, _ result: Result<UsageSnapshot, FetchError>, config: AppConfig? = nil,
-        account: AccountConfig? = nil, at time: Date? = nil
+        account: AccountConfig? = nil, at time: Date? = nil, runOutNote: (UsageWindow) -> String? = { _ in nil }
     ) -> AlertOutcome {
         AlertEngine.evaluate(
             account: account ?? self.account, result: result, config: config ?? thresholdsOnly, state: &state, now: time ?? now, clock: clock,
-            locale: Locale(identifier: "en_US")
+            runOutNote: runOutNote, locale: Locale(identifier: "en_US")
         )
     }
 
@@ -399,6 +399,37 @@ struct AlertEngineTests {
         #expect(event.kind == .projectedExhaustion)
         #expect(event.body == "5-hour will run out about 1h 40m before it resets (11:00)")
         #expect(run(&state, ok(session(62, resetsAt: resetsAt)), config: AppConfig(), at: now.addingTimeInterval(600)) == AlertOutcome())
+    }
+
+    @Test func aRunOutAlertEndsWithTheNoteForItsWindow() throws {
+        var state = AlertState()
+        let resetsAt = now.addingTimeInterval(3 * 3600)
+        _ = run(&state, ok(session(20, resetsAt: resetsAt)), config: AppConfig(), at: now.addingTimeInterval(-3600))
+        let outcome = run(&state, ok(session(60, resetsAt: resetsAt)), config: AppConfig(), runOutNote: { "\($0.id) was filled by web-app." })
+        let event = try #require(outcome.events.first)
+        #expect(event.body == "5-hour will run out about 1h 40m before it resets (11:00). session was filled by web-app.")
+    }
+
+    @Test func theNoteIsAskedForOnlyWhenTheAlertFires() {
+        var state = AlertState()
+        var asked: [String] = []
+        let note: (UsageWindow) -> String? = { window in
+            asked.append(window.id)
+            return nil
+        }
+        let resetsAt = now.addingTimeInterval(3 * 3600)
+        _ = run(&state, ok(session(20, resetsAt: resetsAt)), config: AppConfig(), at: now.addingTimeInterval(-3600), runOutNote: note)
+        #expect(asked.isEmpty)
+        _ = run(&state, ok(session(60, resetsAt: resetsAt)), config: AppConfig(), runOutNote: note)
+        #expect(asked == ["session"])
+        _ = run(&state, ok(session(62, resetsAt: resetsAt)), config: AppConfig(), at: now.addingTimeInterval(600), runOutNote: note)
+        #expect(asked == ["session"])
+
+        var projectionOff = AlertState()
+        _ = run(&projectionOff, ok(session(20, resetsAt: resetsAt)), at: now.addingTimeInterval(-3600), runOutNote: note)
+        let crossed = run(&projectionOff, ok(session(85, resetsAt: resetsAt)), runOutNote: note)
+        #expect(crossed.events.map(\.kind) == [.threshold(80)])
+        #expect(asked == ["session"])
     }
 
     @Test func aLimitCreditsTakeOverIsProjectedToMoveToExtraUsage() throws {
