@@ -316,7 +316,7 @@ struct RunwayLookAheadTests {
         #expect(both.detail(at: then) == "Work is on extra usage. Codex is blocked.")
         #expect(Self.runway([Self.lane("Codex", spans: [Self.span])]).title(at: then).hasSuffix(": 1 at its limit"))
         #expect(both.title(at: now).hasSuffix(": none at their limit"))
-        #expect(both.detail(at: now) == "At today's pace, and only up to each limit's next reset.")
+        #expect(both.detail(at: now) == "At the current pace, and only up to each limit's next reset.")
     }
 
     @Test func atRestTheDetailSaysHowTheWeekLooks() {

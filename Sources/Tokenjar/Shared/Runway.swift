@@ -157,7 +157,7 @@ struct Runway: Equatable {
     func detail(at date: Date?) -> String {
         guard let date else { return summary }
         let stopped = lanes.compactMap { lane in lane.stop(at: date).map { "\(lane.name) is \($0.state)." } }
-        return stopped.isEmpty ? "At today's pace, and only up to each limit's next reset." : stopped.joined(separator: " ")
+        return stopped.isEmpty ? "At the current pace, and only up to each limit's next reset." : stopped.joined(separator: " ")
     }
 
     private var summary: String {

@@ -330,17 +330,17 @@ struct RunwayLanes: View {
     }
 }
 
-/// The two things on every popover lane that no word on it says.
+/// What no word on a popover lane says.
 struct RunwayKey: View {
     var body: some View {
         HStack(spacing: 14) {
             HStack(spacing: 5) {
                 Capsule().fill(Color.accentColor).frame(width: 14, height: RunwayStyle.popover.barHeight)
-                Text("Room at today's pace")
+                Text("Room at the current pace")
             }
             HStack(spacing: 5) {
                 Rectangle().fill(RunwayPalette.mark).frame(width: 1.5, height: RunwayStyle.popover.markHeight)
-                Text("Reset, then a fresh start")
+                Text("Reset, no forecast after it")
             }
         }
         .font(.caption)
