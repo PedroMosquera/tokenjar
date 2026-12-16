@@ -18,11 +18,11 @@ struct RunwayStyle {
     var isCompact: Bool
 
     static let popover = RunwayStyle(
-        rowHeight: 20, barHeight: 9, corner: 3, trackHeight: 5, markHeight: 15, logoSize: 12, logoGap: 6, nameStyle: .subheadline, maxNameWidth: 88,
+        rowHeight: 20, barHeight: 5, corner: 2.5, trackHeight: 2.5, markHeight: 11, logoSize: 12, logoGap: 6, nameStyle: .subheadline, maxNameWidth: 88,
         columnGap: 8, isCompact: true
     )
     static let dashboard = RunwayStyle(
-        rowHeight: 24, barHeight: 12, corner: 4, trackHeight: 6, markHeight: 18, logoSize: 13, logoGap: 7, nameStyle: .callout, maxNameWidth: 170,
+        rowHeight: 24, barHeight: 7, corner: 3.5, trackHeight: 3, markHeight: 14, logoSize: 13, logoGap: 7, nameStyle: .callout, maxNameWidth: 170,
         columnGap: 12, isCompact: false
     )
 
@@ -118,7 +118,7 @@ private enum RunwayPalette {
     static let mark = DashboardPalette.pair(0x292929, 0xE5E5EA)
     /// Darker than `.orange` in light mode, where a 2 pt line of it is under 3:1 on a card.
     static let blocked = DashboardPalette.pair(0xC56309, 0xFF9F45)
-    static let paid = DashboardPalette.pair(0xFBD9B8, 0x5E3F1C)
+    static let paid = DashboardPalette.pair(0xF2B67E, 0x966231)
     static let label = DashboardPalette.pair(0x8A4106, 0xFFC488)
     static let atLimitName = DashboardPalette.pair(0x68686D, 0x949495)
 
@@ -245,7 +245,7 @@ struct RunwayLanes: View {
                         .foregroundStyle(RunwayPalette.label)
                         .fixedSize()
                         .padding(.horizontal, 3)
-                        .background { if moment != nil { knockout(span.stop).frame(height: style.barHeight) } }
+                        .background { if moment != nil { Color(nsColor: .controlBackgroundColor).frame(height: RunwayStyle.axisHeight) } }
                         .position(x: proxy.size.width * piece.from + width / 2, y: middle)
                 }
             }
@@ -289,10 +289,6 @@ struct RunwayLanes: View {
         return RunwayStyle.labelFits(RunwayStyle.textWidth(text, RunwayStyle.labelFont), in: width, stop: span.stop) ? text : nil
     }
 
-    private func knockout(_ stop: Runway.Stop) -> Color {
-        stop == .blocked ? Color(nsColor: .controlBackgroundColor) : RunwayPalette.paid
-    }
-
     @ViewBuilder
     private func shape(_ piece: Runway.Piece, width: CGFloat, isFirst: Bool, isLast: Bool) -> some View {
         switch piece.kind {
@@ -303,20 +299,26 @@ struct RunwayLanes: View {
                 .fill(RunwayPalette.unprojected(colorScheme))
                 .frame(width: width, height: style.trackHeight)
         case .stop(let span) where span.stop == .blocked:
-            // Split around its word, which `marks` draws.
-            let gap = label(span, width: width).map { RunwayStyle.textWidth($0, RunwayStyle.labelFont) + 2 * RunwayStyle.labelGap } ?? 0
-            HStack(spacing: gap) {
-                Rectangle()
-                if gap > 0 { Rectangle() }
-            }
-            .foregroundStyle(RunwayPalette.blocked)
-            .frame(width: width, height: 2)
+            aroundWord(span, width: width) { _, _ in Rectangle().fill(RunwayPalette.blocked) }
+                .frame(width: width, height: 2)
         case .stop(let span):
-            let ends = ends(isFirst, isLast, radius: style.corner)
-            ends.fill(RunwayPalette.paid)
-                // With no word on it, the pale fill alone is hard to tell from the card.
-                .overlay { if label(span, width: width) == nil { ends.strokeBorder(RunwayPalette.blocked, lineWidth: 0.75) } }
-                .frame(width: width, height: style.barHeight)
+            let isNamed = label(span, width: width) != nil
+            aroundWord(span, width: width) { leading, trailing in
+                let ends = ends(isFirst && leading, isLast && trailing, radius: style.corner)
+                ends.fill(RunwayPalette.paid)
+                    // With no word on it, the pale fill alone is hard to tell from the card.
+                    .overlay { if !isNamed { ends.strokeBorder(RunwayPalette.blocked, lineWidth: 0.75) } }
+            }
+            .frame(width: width, height: style.barHeight)
+        }
+    }
+
+    /// One piece, or two with a gap for the word `marks` draws. `part` is told which ends of the stretch it has.
+    private func aroundWord(_ span: Runway.Span, width: CGFloat, @ViewBuilder part: (_ leading: Bool, _ trailing: Bool) -> some View) -> some View {
+        let gap = label(span, width: width).map { RunwayStyle.textWidth($0, RunwayStyle.labelFont) + 2 * RunwayStyle.labelGap } ?? 0
+        return HStack(spacing: gap) {
+            part(true, gap == 0)
+            if gap > 0 { part(false, true) }
         }
     }
 
