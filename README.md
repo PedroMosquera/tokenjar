@@ -12,7 +12,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-dark.png">
-    <img src="docs/images/popover-light.png" width="360" alt="The Tokenjar popover: a block with one bar per account for the next 7 days, then a card per account with a bar for each limit window, its used percent and time to reset, a line saying whether the week runs out before it resets, and a collapsed API value row">
+    <img src="docs/images/popover-light.png" width="360" alt="The Tokenjar popover: a block with one bar per account for the next 7 days, then a card per account with a bar for each limit window, its used percent and time to reset, a line saying whether the week runs out before it resets, and collapsed rows for the week's top project and the API value">
   </picture>
 </p>
 
@@ -21,7 +21,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 - **Every limit at a glance.** One card per account, a bar per limit window, and the time until each resets.
 - **Pace, not just percent.** Each card says whether you will run out before the reset, and when, such as "Runs out at 14:30, ~50m before reset".
 - **The next 7 days on one line each.** See which accounts have room on which day, and which will be blocked until their reset.
-- **Is the plan paying for itself?** An API value row prices your usage at API list rates and compares it with the plan, such as "4.3x plan".
+- **Is the plan paying for itself?** An API value row prices your usage at API list rates and compares it with the plan, such as "3.9x plan".
 - **Spend limits.** Seats billed per use show money spent against the monthly limit, with an optional daily budget.
 - **A dashboard** with limits over time, API-equivalent cost by model, project or account, and a 12-month activity calendar.
 - **Private by design.** No telemetry, no OAuth tokens read, no third-party service holding your logins.
@@ -80,7 +80,7 @@ On a plan card, the API value row shows what today's usage would cost at API lis
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-api-value-dark.png">
-    <img src="docs/images/popover-api-value-light.png" width="360" alt="A Claude Max card with its API value section open: $5.19 today, $432 over the last 30 days, 303.6M tokens, 4.3x the $100 plan, and 30 daily bars with a dotted line at the average day">
+    <img src="docs/images/popover-api-value-light.png" width="360" alt="A Claude Max card with a row naming the week's top project and its API value section open: $4.56 today, $385 over the last 30 days, 264.8M tokens, 3.9x the $100 plan, and 30 daily bars with a dotted line at the average day">
   </picture>
 </p>
 
