@@ -630,4 +630,24 @@ extension AppModel {
         model.setCostSectionExpanded("claude-personal", true)
         return model
     }
+
+    /// The Personal Claude card of `preview` alone with its limit split open, and one project with a long name that made up
+    /// most of the week on four models, one of them without a price.
+    static func previewLimitSplit(now: Date = Date(timeIntervalSince1970: 1_791_660_000)) -> AppModel {
+        let model = preview(now: now)
+        model.config.accounts = model.config.accounts.filter { $0.id == "claude-personal" }
+        model.priceTable.prices["claude-haiku-5-5"] = ModelPrice(
+            input: 1, output: 5, cacheRead: 0.1, cacheWrite5m: 1.25, cacheWrite1h: 2, source: "preview placeholder", asOf: "preview"
+        )
+        let models = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "my-gateway-model"]
+        try? model.store?.upsert((0..<240).map { index in
+            UsageEvent(
+                dedupeKey: "preview:split:\(index)", timestamp: now.addingTimeInterval(-Double(index + 1) * 1_500), accountID: "claude-personal",
+                harness: .claudeCode, model: models[index % 4], project: "customer-portal-design-system-migration",
+                inputTokens: 8_000, outputTokens: 24_000, cacheReadTokens: 600_000
+            )
+        })
+        model.setLimitSplitExpanded("claude-personal", true)
+        return model
+    }
 }

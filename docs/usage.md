@@ -6,6 +6,7 @@ How each part of the app behaves. The [README](../README.md) has the short tour;
 - [Popover](#popover)
 - [Accounts billed per use](#accounts-billed-per-use)
 - [Claude logins without plan limits](#claude-logins-without-plan-limits)
+- [What filled a limit](#what-filled-a-limit)
 - [API value](#api-value)
 - [Currency](#currency)
 - [Dashboard](#dashboard)
@@ -82,6 +83,14 @@ When extra usage is on in your Claude account, a full plan limit no longer stops
 API key, gateway (such as LiteLLM), Bedrock, Vertex and Foundry logins have no plan limits. Their card shows this month's and today's spend instead, estimated at list price from the local logs, and where the month is headed at that rate. Tokenjar finds these logins in Claude's `settings.json`, not in your shell.
 
 Set a Monthly budget on the account's page in Settings to turn that spend into a bar. The bar counts in the menu bar and alerts like a spend limit. A budget keeps the currency it was typed in.
+
+## What filled a limit
+
+A collapsed "Week so far · this Mac" row under a card's chart names the project that used the most of the current limit, such as "web-app 78%". Click it to see the three biggest projects and models, with the rest under Other. Tokenjar remembers which cards you left open, on this Mac only.
+
+- The shares are of what the use would have cost at API list prices since the limit's current cycle began. Models without a known price are left out and named under the lists.
+- They cover this Mac's logs only. Use on other Macs, on the web or in other apps fills the limit too, but is not in them. New use can take up to 5 minutes to show.
+- The row follows the limit in the chart above it, or else the fullest one that qualifies: a weekly or monthly limit for the whole account, at least 10% used. An account that shares its logs with another one has no row, since the logs do not say whose use it was.
 
 ## API value
 

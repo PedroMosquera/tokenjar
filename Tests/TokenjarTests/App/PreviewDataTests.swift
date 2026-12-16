@@ -6,7 +6,10 @@ import TokenjarCore
 @MainActor
 struct PreviewDataTests {
     private static var previewModels: [AppModel] {
-        [AppModel.preview(), .previewStates(), .previewEmpty(), .previewLimitHit(), .previewIncident(), .previewAllClearOutage(), .previewSpendLimit(), .previewAPIValue()]
+        [
+            AppModel.preview(), .previewStates(), .previewEmpty(), .previewLimitHit(), .previewIncident(), .previewAllClearOutage(), .previewSpendLimit(),
+            .previewAPIValue(), .previewLimitSplit(),
+        ]
     }
 
     /// Preview renders end up in the README and in PRs, so no path in them may come from this Mac.
@@ -39,6 +42,22 @@ struct PreviewDataTests {
         let snapshot = try #require(model.status(for: account).snapshot)
         let section = try #require(model.costSection(for: account, snapshot: snapshot, now: model.popoverNow))
         #expect(section.multiple != nil)
+    }
+
+    /// The render it feeds has to show a cut name, the fold into "Other" and the line about prices.
+    @Test func theLimitSplitPreviewIsOpenWithALongNameAndAnUnpricedModel() throws {
+        let model = AppModel.previewLimitSplit()
+        #expect(model.config.accounts.map(\.id) == ["claude-personal"])
+        #expect(model.isLimitSplitExpanded("claude-personal"))
+        let account = try #require(model.config.accounts.first)
+        let snapshot = try #require(model.status(for: account).snapshot)
+        let split = try #require(model.cardSplit(for: account, snapshot: snapshot, chartWindowID: "weekly", now: model.popoverNow))
+        let top = try #require(split.top)
+        #expect(top.name.count > 30)
+        #expect(top.fraction > 0.5)
+        #expect(!split.unpricedModels.isEmpty)
+        #expect(split.projects.last?.name == "Other")
+        #expect(split.models.last?.name == "Other")
     }
 
     @Test func theConfigFileRowShowsThePlaceholderPath() {

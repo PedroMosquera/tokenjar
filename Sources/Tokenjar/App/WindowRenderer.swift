@@ -54,6 +54,8 @@ private final class RenderSession {
         var spendLimit: AppModel?
         /// One plan card with its API value section open.
         var apiValue: AppModel?
+        /// One plan card with its limit split open.
+        var limitSplit: AppModel?
         var menuBar: [(name: String, state: MenuBarState)]
     }
 
@@ -116,6 +118,9 @@ private final class RenderSession {
             if let apiValue = data.apiValue {
                 renderPopover(apiValue, screen: "popover-api-value", appearance: appearance, suffix: suffix)
             }
+            if let limitSplit = data.limitSplit {
+                renderPopover(limitSplit, screen: "popover-limit-split", appearance: appearance, suffix: suffix)
+            }
             if let incident = data.incident {
                 renderPopover(incident, screen: "popover-incident", appearance: appearance, suffix: suffix)
                 renderSettings(incident, opening: nil, appearance: appearance, suffix: suffix) { _ in [Step(screen: "settings-general-status") {}] }
@@ -145,7 +150,7 @@ private final class RenderSession {
         let outages = [offline, noAnswer, partialOutage, settingsUnloaded]
         let limitHit = AppModel.previewLimitHit()
         let incident = AppModel.previewIncident(), allClearOutage = AppModel.previewAllClearOutage()
-        let spendLimit = AppModel.previewSpendLimit(), apiValue = AppModel.previewAPIValue()
+        let spendLimit = AppModel.previewSpendLimit(), apiValue = AppModel.previewAPIValue(), limitSplit = AppModel.previewLimitSplit()
         let slots = SnapshotRenderer.slotStates(now: model.now).map { (name: "slot-\($0.name)", state: $0.state) }
         let outageStrips: [(name: String, state: MenuBarState)] = [
             ("offline", offline.menuBarState), ("no-answer", noAnswer.menuBarState), ("partial-outage", partialOutage.menuBarState),
@@ -154,7 +159,7 @@ private final class RenderSession {
         return RenderData(
             model: model, states: states, empty: empty, configError: configError, short: short,
             offline: offline, noAnswer: noAnswer, partialOutage: partialOutage, settingsUnloaded: settingsUnloaded, limitHit: limitHit,
-            incident: incident, allClearOutage: allClearOutage, spendLimit: spendLimit, apiValue: apiValue,
+            incident: incident, allClearOutage: allClearOutage, spendLimit: spendLimit, apiValue: apiValue, limitSplit: limitSplit,
             menuBar: [("preview", model.menuBarState), ("states", states.menuBarState)] + outageStrips + slots
         )
     }

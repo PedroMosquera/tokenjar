@@ -286,7 +286,11 @@ private struct SnapshotBody: View {
                 VerdictLine(verdict: verdict, severity: verdict.severity(config: model.config.menuBar, now: now), showsWindow: namesWindow)
                     .font(.callout)
             }
-            chart(now: now, verdict: verdict, namesWindow: namesWindow)
+            let charted = chartWindow(now: now, verdict: verdict)
+            chart(of: charted, now: now, verdict: verdict, namesWindow: namesWindow)
+            if let split = model.cardSplit(for: account, snapshot: snapshot, chartWindowID: charted?.id, now: now) {
+                LimitSplitView(accountID: account.id, split: split, now: now)
+            }
             if !moneyRows.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(moneyRows.enumerated()), id: \.offset) { _, line in
@@ -354,12 +358,16 @@ private struct SnapshotBody: View {
         )
     }
 
-    @ViewBuilder
-    private func chart(now: Date, verdict: PaceVerdict?, namesWindow: Bool) -> some View {
+    private func chartWindow(now: Date, verdict: PaceVerdict?) -> UsageWindow? {
         // A window past its reset would chart the cycle that just ended. A spend limit's bar, pace mark and verdict
         // already say what its month line would, and the dashboard charts its spend.
         let live = snapshot.windows.filter { !$0.hasReset(now: now) && $0.id != UsageWindow.spendCapID }
-        if let window = BurnUpChart.chartWindow(in: live, verdictWindowID: verdict?.window.id), let start = BurnUpChart.cycleStart(of: window) {
+        return BurnUpChart.chartWindow(in: live, verdictWindowID: verdict?.window.id)
+    }
+
+    @ViewBuilder
+    private func chart(of window: UsageWindow?, now: Date, verdict: PaceVerdict?, namesWindow: Bool) -> some View {
+        if let window, let start = BurnUpChart.cycleStart(of: window) {
             let samples = burnUps.samples(accountID: account.id, windowID: window.id, start: start, end: window.resetsAt ?? now, revision: model.historyRevision) {
                 model.samples(accountID: account.id, windowID: window.id, since: start)
             }
