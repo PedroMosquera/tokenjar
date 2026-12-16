@@ -1056,26 +1056,26 @@ final class AppModel {
     func limitSplit(for account: AccountConfig, snapshot: UsageSnapshot, windowID: String, now: Date) -> LimitSplit? {
         PercentWorth.windows(account: account, snapshot: snapshot, sharesLocalSource: sharesLocalSource(account))
             .first { $0.id == windowID }
-            .flatMap { limitSplit(of: $0, accountID: account.id, now: now) }
+            .flatMap { limitSplit(of: $0, in: snapshot, now: now) }
     }
 
     /// The split of the limit the card charts, else of the fullest one that has a split.
     func cardSplit(for account: AccountConfig, snapshot: UsageSnapshot, chartWindowID: String?, now: Date) -> LimitSplit? {
         LimitSplit.window(
             account: account, snapshot: snapshot, sharesLocalSource: sharesLocalSource(account), chartWindowID: chartWindowID, now: now
-        ).flatMap { limitSplit(of: $0, accountID: account.id, now: now) }
+        ).flatMap { limitSplit(of: $0, in: snapshot, now: now) }
     }
 
     private func sharesLocalSource(_ account: AccountConfig) -> Bool {
         PercentWorth.sharesLocalSource(account, among: accounts, paths: paths)
     }
 
-    private func limitSplit(of window: UsageWindow, accountID: String, now: Date) -> LimitSplit? {
+    private func limitSplit(of window: UsageWindow, in snapshot: UsageSnapshot, now: Date) -> LimitSplit? {
         // Two cycles back, so the last check before an early reset is among them.
         let since = now.addingTimeInterval(-2 * PercentWorth.cycleLength(of: window)(window.resetsAt ?? now))
-        let checks = samples(accountID: accountID, windowID: window.id, since: since)
-        guard let start = LimitSplit.cycleStart(of: window, samples: checks, now: now), start < now else { return nil }
-        let rows = (try? store?.usage(accountIDs: [accountID], in: DateInterval(start: start, end: now))) ?? []
+        let checks = samples(accountID: snapshot.accountID, windowID: window.id, since: since)
+        guard let start = LimitSplit.cycleStart(of: window, samples: checks, checkedAt: snapshot.fetchedAt), start < now else { return nil }
+        let rows = (try? store?.usage(accountIDs: [snapshot.accountID], in: DateInterval(start: start, end: now))) ?? []
         return LimitSplit.make(windowLabel: window.label, start: start, rows: rows.map(priceTable.priced))
     }
 

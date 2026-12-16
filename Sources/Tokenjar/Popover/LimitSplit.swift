@@ -57,13 +57,13 @@ struct LimitSplit: Equatable {
         return eligible.first { $0.id == chartWindowID } ?? eligible.max { $0.usedPercent < $1.usedPercent }
     }
 
-    /// One window before the reset, or the last check before an early reset when that is later. `samples` are the window's
-    /// stored checks, in any order. A check the next one contradicts is an odd answer, not a reset.
-    static func cycleStart(of window: UsageWindow, samples: [WindowSample], now: Date) -> Date? {
+    /// One window before the reset, or the last check before an early reset when that is later. A low check the next one
+    /// contradicts is no reset. `checkedAt` is when `window` was read: a provider's saved copy can predate `samples`.
+    static func cycleStart(of window: UsageWindow, samples: [WindowSample], checkedAt: Date) -> Date? {
         guard let resetsAt = window.resetsAt else { return nil }
         let start = resetsAt.addingTimeInterval(-PercentWorth.cycleLength(of: window)(resetsAt))
-        let live = WindowSample(accountID: "", windowID: window.id, timestamp: now, usedPercent: window.usedPercent, resetsAt: resetsAt)
-        let checks = samples.filter { $0.resetsAt != nil }.sorted { $0.timestamp < $1.timestamp } + [live]
+        let shown = WindowSample(accountID: "", windowID: window.id, timestamp: checkedAt, usedPercent: window.usedPercent, resetsAt: resetsAt)
+        let checks = (samples + [shown]).filter { $0.resetsAt != nil }.sorted { $0.timestamp < $1.timestamp }
         let lastReset = checks.indices.dropFirst().last { index in
             checks[index...].prefix(2).allSatisfy { startsCycle($0, after: checks[index - 1], of: window) }
         }

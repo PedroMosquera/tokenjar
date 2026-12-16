@@ -66,6 +66,22 @@ struct AppModelLimitSplitTests {
         #expect(split.projects.map(\.name) == ["after"])
     }
 
+    /// After a failed check the card shows the provider's saved copy, which can be older and lower than the last live check.
+    @Test func aSavedCopyOlderThanTheLastCheckStartsNoCycle() throws {
+        let rig = rig()
+        try use(rig, "web-app", millions: 90, daysAgo: 1)
+        try use(rig, "api", millions: 10, daysAgo: 0.01)
+        let reset = rig.now.addingTimeInterval(5 * Self.day)
+        rig.store.addSamples([WindowSample(
+            accountID: "claude", windowID: "weekly", timestamp: rig.now.addingTimeInterval(-Self.hour), usedPercent: 95, resetsAt: reset
+        )])
+        var copy = snapshot(rig)
+        copy.fetchedAt = rig.now.addingTimeInterval(-6 * Self.hour)
+        let split = try #require(rig.model.cardSplit(for: rig.account, snapshot: copy, chartWindowID: "weekly", now: rig.now))
+        #expect(split.start == rig.now.addingTimeInterval(-2 * Self.day))
+        #expect(split.alertSentence == "web-app is 90% of this Mac's use.")
+    }
+
     @Test func onlyALimitOfTheWholeAccountHasASplit() throws {
         let rig = rig()
         try use(rig, "web-app", millions: 10, daysAgo: 1)
