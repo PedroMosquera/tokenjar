@@ -62,9 +62,9 @@ struct RunwayStyle {
         return start
     }
 
-    /// The line of a blocked stretch must stay visible on both sides of its word.
-    static func labelFits(_ width: CGFloat, in space: CGFloat, stop: Runway.Stop) -> Bool {
-        width + 2 * (stop == .blocked ? labelGap + 6 : labelGap) <= space
+    /// Some of the stretch must stay visible on both sides of its word.
+    static func labelFits(_ width: CGFloat, in space: CGFloat) -> Bool {
+        width + 2 * (labelGap + 6) <= space
     }
 
     /// Each midnight ahead, where a day starts on the axis.
@@ -286,7 +286,7 @@ struct RunwayLanes: View {
     /// Nil when the word does not fit the stretch.
     private func label(_ span: Runway.Span, width: CGFloat) -> String? {
         let text = style.label(span)
-        return RunwayStyle.labelFits(RunwayStyle.textWidth(text, RunwayStyle.labelFont), in: width, stop: span.stop) ? text : nil
+        return RunwayStyle.labelFits(RunwayStyle.textWidth(text, RunwayStyle.labelFont), in: width) ? text : nil
     }
 
     @ViewBuilder

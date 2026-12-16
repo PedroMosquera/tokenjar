@@ -48,12 +48,9 @@ struct RunwayLanesTests {
         #expect(stops.map(RunwayStyle.dashboard.label) == ["Blocked 2d 18h", "Extra usage", "Over limit"])
     }
 
-    /// A blocked stretch also needs some of its line left on both sides of the word.
-    @Test func aLabelThatDoesNotFitIsLeftOut() {
-        #expect(RunwayStyle.labelFits(30, in: 38, stop: .extraUsage))
-        #expect(!RunwayStyle.labelFits(30, in: 37, stop: .extraUsage))
-        #expect(RunwayStyle.labelFits(30, in: 50, stop: .blocked))
-        #expect(!RunwayStyle.labelFits(30, in: 49, stop: .blocked))
+    @Test func aLabelNeedsSomeOfItsStretchLeftOnBothSides() {
+        #expect(RunwayStyle.labelFits(30, in: 50))
+        #expect(!RunwayStyle.labelFits(30, in: 49))
     }
 
     @Test func aStopNowThatIsTooShortToSeeIsFlagged() {
