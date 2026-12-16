@@ -330,6 +330,26 @@ struct RunwayLanes: View {
     }
 }
 
+/// The two things on every popover lane that no word on it says.
+struct RunwayKey: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 5) {
+                Capsule().fill(Color.accentColor).frame(width: 14, height: RunwayStyle.popover.barHeight)
+                Text("Room at today's pace")
+            }
+            HStack(spacing: 5) {
+                Rectangle().fill(RunwayPalette.mark).frame(width: 1.5, height: RunwayStyle.popover.markHeight)
+                Text("Reset, then a fresh start")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+}
+
 /// What the thinner stretch means, which no word on a lane says.
 struct RunwayLegend: View {
     @Environment(\.colorScheme) private var colorScheme

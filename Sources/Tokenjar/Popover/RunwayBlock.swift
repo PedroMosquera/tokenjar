@@ -7,11 +7,14 @@ struct RunwayBlock: View {
 
     var body: some View {
         if let runway = Runway.make(accounts: model.popoverAccounts, statuses: model.statuses, config: model.config, now: model.popoverNow) {
-            RunwayLanes(runway: runway, style: .popover, heading: "Next 7 days")
-                .padding(.horizontal, PopoverView.cardPadding)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .popoverCard()
+            VStack(alignment: .leading, spacing: 6) {
+                RunwayLanes(runway: runway, style: .popover, heading: "Next 7 days")
+                RunwayKey()
+            }
+            .padding(.horizontal, PopoverView.cardPadding)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .popoverCard()
         }
     }
 }

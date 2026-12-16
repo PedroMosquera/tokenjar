@@ -100,10 +100,10 @@ struct RunwayLanesTests {
         return controller.preferredContentSize.height
     }
 
-    @Test func theBlockTakesOneRowPerLaneAndNothingForOneAccount() throws {
+    @Test func theBlockTakesOneRowPerLaneAndACaptionAndNothingForOneAccount() throws {
         let model = AppModel.preview()
-        let paddingAndDays: CGFloat = 34, lanes: CGFloat = 140
-        #expect(popoverHeight(model) == paddingAndDays + lanes)
+        let paddingAndDays: CGFloat = 34, lanes: CGFloat = 140, caption: CGFloat = 19
+        #expect(popoverHeight(model) == paddingAndDays + lanes + caption)
         let others = model.statuses.keys.filter { $0 != "codex" }
         for id in others { model.statuses[id] = nil }
         #expect(popoverHeight(model) == 0)
