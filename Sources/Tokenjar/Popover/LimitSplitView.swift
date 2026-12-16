@@ -60,7 +60,8 @@ struct LimitSplitView: View {
 
     private func list(_ shares: [LimitSplit.Share]) -> some View {
         VStack(spacing: 3) {
-            ForEach(shares, id: \.name) { share in
+            // By position: a project folder can be called "Other" too.
+            ForEach(Array(shares.enumerated()), id: \.offset) { _, share in
                 HStack(spacing: 6) {
                     Text(share.name)
                         .truncationMode(.middle)

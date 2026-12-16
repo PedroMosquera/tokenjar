@@ -125,6 +125,24 @@ struct AppModelLimitSplitTests {
         #expect(body.hasSuffix(")"))
     }
 
+    @Test func aResetTimeTooFarAheadHasNoSplit() throws {
+        let rig = rig()
+        try use(rig, "web-app", millions: 10, daysAgo: 1)
+        let week = UsageWindow(id: "weekly", label: "Week", usedPercent: 60, windowMinutes: 10_080, resetsAt: rig.now.addingTimeInterval(12 * Self.day))
+        let snapshot = UsageSnapshot(accountID: "claude", provider: .claude, plan: "Max", windows: [week], fetchedAt: rig.now, source: "test")
+        #expect(rig.model.cardSplit(for: rig.account, snapshot: snapshot, chartWindowID: "weekly", now: rig.now) == nil)
+    }
+
+    @Test func aDayOverItsBudgetStillAlerts() throws {
+        let model = AppModel.previewSpendLimit()
+        var account = try #require(model.config.accounts.first)
+        let snapshot = try #require(model.status(for: account).snapshot)
+        _ = model.alertOutcome(for: account, result: .success(snapshot), now: model.popoverNow)
+        account.dailyBudget = DailyBudget(amount: 1)
+        let events = model.alertOutcome(for: account, result: .success(snapshot), now: model.popoverNow).events
+        #expect(events.map(\.kind) == [.dailyBudget])
+    }
+
     @Test func theOpenStateIsRememberedPerAccount() {
         let first = rig()
         #expect(!first.model.isLimitSplitExpanded("a"))

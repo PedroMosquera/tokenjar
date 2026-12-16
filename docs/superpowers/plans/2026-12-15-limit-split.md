@@ -291,4 +291,4 @@ In `PreviewDataTests`, add `.previewLimitSplit()` to `previewModels`, plus:
 
 - Model names read `claude-opus-5-5`, not "Opus 5.5", to match the rest of the app.
 - `<1%` covers everything under 1 %, where the spec had only shares that round to 0, also to match the app.
-- The alert's share leaves out models with no price, as the card's does, but only the card says so.
+- The alert names no project when some of the use has no price. The card leaves that use out too, but says so when opened.

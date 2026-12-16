@@ -66,7 +66,7 @@ With several eligible limits, the card uses the one its burn-up chart shows, or 
 
 ## The numbers
 
-- The cycle comes from `PercentWorth.cycles`, which already handles a limit the provider resets early. Use counts from the cycle's start to now.
+- The cycle starts one window before its reset, or at the last check before an early reset. Not `PercentWorth.cycles`: it also cuts a cycle when one check answers oddly or the reset time moves, and the alert would then blame the wrong project. Use counts from the cycle's start to now.
 - Rows come from `UsageStore.usage(accountIDs:in:)`, priced by `PriceTable.priced`. That query already groups by model and project, so there is no schema change and no new scan.
 - Shares are of API-equivalent cost, not tokens: cache reads are most of the tokens and little of the cost.
 - Logs are scanned every 5 minutes, so the split can trail the percent by that much.
@@ -77,13 +77,13 @@ The run-out alert gains a second sentence when the top project has at least half
 
 > Week will run out about 2d before it resets (09:00). web-app is 81% of this Mac's use.
 
-- Below half, or when the top entry is "No project", the text stays as it is today.
+- Below half, when the top entry is "No project", or when some of the use has no price, the text stays as it is today.
 - `AlertEngine` stays free of storage and prices: `AppModel` passes the finished sentence in, as it already passes `daily`.
 - No other alert changes, and the alert still fires once per cycle.
 
 ## Hazard: personal data
 
-Project folder names would appear in notification banners and Notification Center, where someone near the screen can read them. Today they appear only on the dashboard. Nothing new is stored or sent. `docs/privacy.md` must say that the popover and the run-out alert show them.
+Project folder names would appear in notification banners, Notification Center and, depending on macOS settings, the lock screen, where someone near the screen can read them. Today they appear only on the dashboard. Nothing new is stored or sent. `docs/privacy.md` must say that the popover and the run-out alert show them.
 
 ## Done when
 

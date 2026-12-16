@@ -105,6 +105,12 @@ struct LimitSplitTests {
         #expect(none.alertSentence == nil)
     }
 
+    @Test func theAlertNamesNoProjectWhenSomeUseHasNoPrice() throws {
+        let split = try #require(make([row(project: "a", cost: 80), row(project: "b", model: "mystery", cost: nil)]))
+        #expect(split.top?.name == "a")
+        #expect(split.alertSentence == nil)
+    }
+
     @Test func theTextNamesTheWindowTheMacAndTheStart() throws {
         let locale = Locale(identifier: "en_GB")
         let week = try #require(make([row(project: "p", cost: 1)]))
@@ -174,5 +180,25 @@ struct LimitSplitTests {
     @Test func anEarlyResetStartsTheCycleAtTheLastCheckBeforeIt() {
         let samples = [sample(1, 20, resetsAt: at(4.5)), sample(2, 30, resetsAt: at(4.5))]
         #expect(LimitSplit.cycleStart(of: window("weekly", 12, resetsAt: at(7)), samples: samples, now: at(3)) == at(2))
+    }
+
+    @Test func useClearedWithTheSameResetTimeStartsTheCycleToo() {
+        let samples = [sample(1, 90, resetsAt: at(7)), sample(2, 1, resetsAt: at(7))]
+        #expect(LimitSplit.cycleStart(of: window("weekly", 15, resetsAt: at(7)), samples: samples, now: at(3)) == at(1))
+    }
+
+    /// One odd answer, such as a zero or next week's reset time, is followed by the old numbers.
+    @Test func aCheckThatBouncesBackStartsNoCycle() {
+        for odd in [sample(2, 0, resetsAt: at(14)), sample(2, 0, resetsAt: at(7))] {
+            let samples = [sample(1, 40, resetsAt: at(7)), odd, sample(2.5, 41, resetsAt: at(7))]
+            #expect(LimitSplit.cycleStart(of: window("weekly", 60, resetsAt: at(7)), samples: samples, now: at(3)) == at(0))
+        }
+    }
+
+    @Test func aResetTimeThatMovesWhileUseGrowsStartsNoCycle() {
+        for moved in [7 - 1.0 / 24, 7 + 1.0 / 24] {
+            let samples = [sample(1, 40, resetsAt: at(7)), sample(2, 41, resetsAt: at(moved))]
+            #expect(LimitSplit.cycleStart(of: window("weekly", 60, resetsAt: at(moved)), samples: samples, now: at(3)) == at(moved - 7))
+        }
     }
 }

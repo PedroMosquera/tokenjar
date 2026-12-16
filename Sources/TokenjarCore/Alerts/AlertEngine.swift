@@ -279,7 +279,7 @@ public enum AlertEngine {
     /// that start the next window at first use. The usage drop covers windows without a reset time or length.
     /// A spend limit's share also drops when its limit is raised mid-month, so with reset times on both sides only the
     /// reset time moving starts its new cycle.
-    static func isNewCycle(_ window: UsageWindow, previousUsed: Double, previousReset: Date?) -> Bool {
+    public static func isNewCycle(_ window: UsageWindow, previousUsed: Double, previousReset: Date?) -> Bool {
         let resetKnown = previousReset != nil && window.resetsAt != nil
         if previousUsed - window.usedPercent >= resetDropPoints, !(window.limitStyle == .overage && resetKnown) { return true }
         guard let previousReset, let resetsAt = window.resetsAt, let minutes = window.windowMinutes else { return false }

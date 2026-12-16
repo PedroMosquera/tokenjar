@@ -57,18 +57,35 @@ struct LimitSplit: Equatable {
         return eligible.first { $0.id == chartWindowID } ?? eligible.max { $0.usedPercent < $1.usedPercent }
     }
 
-    /// `samples` are the window's stored checks, in any order.
+    /// One window before the reset, or the last check before an early reset when that is later. `samples` are the window's
+    /// stored checks, in any order. A check the next one contradicts is an odd answer, not a reset.
     static func cycleStart(of window: UsageWindow, samples: [WindowSample], now: Date) -> Date? {
-        // The live value opens the cycle when no check since the last reset is stored yet.
-        let live = WindowSample(accountID: "", windowID: window.id, timestamp: now, usedPercent: window.usedPercent, resetsAt: window.resetsAt)
-        return PercentWorth.cycles(samples: samples + [live], length: PercentWorth.cycleLength(of: window)).last?.start
+        guard let resetsAt = window.resetsAt else { return nil }
+        let start = resetsAt.addingTimeInterval(-PercentWorth.cycleLength(of: window)(resetsAt))
+        let live = WindowSample(accountID: "", windowID: window.id, timestamp: now, usedPercent: window.usedPercent, resetsAt: resetsAt)
+        let checks = samples.filter { $0.resetsAt != nil }.sorted { $0.timestamp < $1.timestamp } + [live]
+        let lastReset = checks.indices.dropFirst().last { index in
+            checks[index...].prefix(2).allSatisfy { startsCycle($0, after: checks[index - 1], of: window) }
+        }
+        return lastReset.map { max(start, checks[$0 - 1].timestamp) } ?? start
+    }
+
+    /// What the early reset alert counts as a new cycle, or any fall in use with a later reset time.
+    private static func startsCycle(_ check: WindowSample, after previous: WindowSample, of window: UsageWindow) -> Bool {
+        var reading = window
+        reading.usedPercent = check.usedPercent
+        reading.resetsAt = check.resetsAt
+        if AlertEngine.isNewCycle(reading, previousUsed: previous.usedPercent, previousReset: previous.resetsAt) { return true }
+        guard let reset = check.resetsAt, let previousReset = previous.resetsAt else { return false }
+        return check.usedPercent < previous.usedPercent && reset.timeIntervalSince(previousReset) > PercentWorth.resetTolerance
     }
 
     var top: Share? { projects.first ?? models.first }
 
-    /// "web-app is 81% of this Mac's use.", only when one named project made up at least half.
+    /// "web-app is 81% of this Mac's use.", only when one named project made up at least half. nil when some use has no
+    /// price: an alert has no room for the note that says so.
     var alertSentence: String? {
-        guard let first = projects.first, first.name != DashboardMath.noProject, first.fraction >= Self.alertFraction else { return nil }
+        guard unpricedModels.isEmpty, let first = projects.first, first.name != DashboardMath.noProject, first.fraction >= Self.alertFraction else { return nil }
         return "\(first.name) is \(Format.percent(first.fraction * 100)) of this Mac's use."
     }
 
