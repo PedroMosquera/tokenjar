@@ -64,13 +64,16 @@ struct AccountDiscoveryTests {
     }
 
     /// Existence only, as for Devin: Cursor's data folder holds its login tokens and is never opened.
-    @Test(arguments: ["SystemApplications/Cursor.app", "Applications/Cursor.app", "Library/Application Support/Cursor"])
+    @Test(arguments: [
+        "SystemApplications/Cursor.app", "Applications/Cursor.app", "Library/Application Support/Cursor",
+        "SystemApplications/Grok Build.app", "Applications/Grok Build.app", "Library/Application Support/Grok Build",
+    ])
     func anyCursorInstallProposesALinkOnlyCursorAccount(marker: String) throws {
         let home = TempHome()
         try home.makeDirectory(marker)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: home.url.appending(path: marker).path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.url.appending(path: marker).path) }
-        let account = AccountConfig(id: "cursor", provider: .cursor, label: "Cursor", showInMenuBar: false)
+        let account = AccountConfig(id: "cursor", provider: .cursor, label: "Grok Build", showInMenuBar: false)
         #expect(try discover(home) == [account])
         #expect(AccountDiscovery.location(of: account, paths: AppPaths(home: home.url), environment: [:]) == nil)
         #expect(AccountDiscovery.isAvailable(account, paths: AppPaths(home: home.url), environment: [:]))
@@ -251,15 +254,16 @@ struct AccountDiscoveryTests {
         #expect(AccountDiscovery.adoptNewlyDetected(discovered: [kimi], existing: [other], removed: []).isEmpty)
     }
 
-    @Test func removingTheLastAccountOfAProviderRemembersItButAnEarlierOneDoesNot() {
+    @Test func onlyTheLastSharedAccountOfAProviderIsRecordedAsRemoved() {
         let work = AccountConfig(id: "claude-work", provider: .claude, label: "Work")
-        var config = AppConfig(accounts: [claude, work, kimi])
-        config.removeAccount(id: "claude")
-        #expect(config.removedProviders.isEmpty)
-        config.removeAccount(id: "claude-work")
-        config.removeAccount(id: "kimi")
-        config.removeAccount(id: "kimi")
-        #expect(config.removedProviders == ["claude", "kimi"])
+        let shared = [claude, work, kimi]
+        #expect(AppConfig.providerToRecord(removing: "claude", shared: shared) == nil)
+        #expect(AppConfig.providerToRecord(removing: "kimi", shared: shared) == "kimi")
+        #expect(AppConfig.providerToRecord(removing: "claude", shared: [claude, kimi]) == "claude")
+    }
+
+    @Test func anAccountConfigJSONDoesNotHoldIsNeverRecorded() {
+        #expect(AppConfig.providerToRecord(removing: "kimi-here", shared: [claude]) == nil)
     }
 
     // MARK: isAvailable

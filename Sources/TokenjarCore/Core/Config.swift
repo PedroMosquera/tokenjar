@@ -205,12 +205,12 @@ public struct AppConfig: Codable, Equatable, Sendable {
         removedProviders = try c.decodeIfPresent([String].self, forKey: .removedProviders) ?? d.removedProviders
     }
 
-    /// Removes the account, and remembers its provider when it was the last one so discovery does not add it back.
-    public mutating func removeAccount(id: String) {
-        guard let removed = accounts.first(where: { $0.id == id }) else { return }
-        accounts.removeAll { $0.id == id }
-        let name = removed.provider.rawValue
-        if !accounts.contains(where: { $0.provider == removed.provider }), !removedProviders.contains(name) { removedProviders.append(name) }
+    /// The provider to add to `removedProviders` when the user removes account `id`: only an account config.json holds, and
+    /// only when no other config.json account has that provider. `shared` is config.json's accounts, not the merged view,
+    /// because config.local.json accounts belong to one Mac and a record is written to the file every Mac reads.
+    public static func providerToRecord(removing id: String, shared: [AccountConfig]) -> String? {
+        guard let removed = shared.first(where: { $0.id == id }) else { return nil }
+        return shared.contains { $0.id != id && $0.provider == removed.provider } ? nil : removed.provider.rawValue
     }
 
     public func thresholds(for account: AccountConfig) -> [Int] {
@@ -318,7 +318,6 @@ public struct ConfigStore: Sendable {
         copyIfEdited(\.launchAtLogin)
         copyIfEdited(\.paceDays)
         copyIfEdited(\.accountOrder)
-        copyIfEdited(\.removedProviders)
         copyIfEdited(\.menuBar.mode)
         copyIfEdited(\.menuBar.icon)
         copyIfEdited(\.menuBar.warnAt)
@@ -331,6 +330,10 @@ public struct ConfigStore: Sendable {
         copyIfEdited(\.alerts.windowResets)
         copyIfEdited(\.alerts.earlyResets)
         copyIfEdited(\.alerts.sourceProblems)
+        // Only entries the edit added: the merged list can hold ones config.local.json supplies, and those stay out of this file.
+        for name in new.removedProviders where !old.removedProviders.contains(name) && !out.removedProviders.contains(name) {
+            out.removedProviders.append(name)
+        }
         for name in Set(old.cliPaths.keys).union(new.cliPaths.keys) where old.cliPaths[name] != new.cliPaths[name] {
             out.cliPaths[name] = new.cliPaths[name]
         }

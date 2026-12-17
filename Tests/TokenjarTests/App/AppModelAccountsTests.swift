@@ -189,33 +189,57 @@ private nonisolated final class Outcome: @unchecked Sendable {
 
 @MainActor
 struct AppModelNewProviderTests {
-    private func loaded(_ home: ModelHome, _ config: AppConfig) throws -> AppModel {
-        try home.writeConfig(config)
-        let model = AppModel(paths: home.paths)
+    private func model(_ home: ModelHome) -> AppModel {
+        let model = AppModel(paths: home.paths, fetcher: { _ in FakeFetcher(log: FetchLog()) { .success(usageSnapshot($0)) } }, network: FakeNetworkStatus())
         model.loadState()
         return model
     }
 
+    private func sharedRemoved(_ home: ModelHome) throws -> [String] {
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: home.configFile)) as? [String: Any]
+        return object?["removedProviders"] as? [String] ?? []
+    }
+
     /// Other providers found on the Mac running the tests (a real gh or kimi on the search path) may be added too, so the
     /// assertions look only at Claude, whose folder the test controls.
-    @Test func aProviderFoundAfterFirstRunIsAddedAndSurvivesARemovalOnAnotherLaunchOrMac() throws {
+    @Test func aProviderFoundAfterFirstRunIsAddedAndStaysRemovedOnAnotherLaunchOrMac() throws {
         let home = try ModelHome()
         defer { home.remove() }
         try home.makeDirectory(".claude")
-        let copilot = AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")
+        try home.writeConfig(AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
 
-        let first = try loaded(home, AppConfig(accounts: [copilot]))
+        let first = model(home)
         first.adoptNewlyDetectedProviders()
         #expect(first.config.accounts.contains { $0.provider == .claude })
 
-        first.updateConfig { $0.removeAccount(id: "claude") }
-        #expect(first.config.removedProviders.contains("claude"))
+        first.removeAccount(id: "claude")
+        #expect(try sharedRemoved(home).contains("claude"))
 
         // Another launch, or a second Mac reading the same config.json, has no other record to consult.
-        let second = AppModel(paths: home.paths)
-        second.loadState()
+        let second = model(home)
         second.adoptNewlyDetectedProviders()
         #expect(!second.config.accounts.contains { $0.provider == .claude })
+    }
+
+    @Test func removingASharedAccountIsRecordedEvenWhenAMacHoldsALocalOneOfTheSameProvider() throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.writeConfig(AppConfig(accounts: [AccountConfig(id: "claude", provider: .claude, label: "Personal")]))
+        try home.write(".config/tokenjar/config.local.json", #"{"accounts":[{"id":"claude-here","provider":"claude","label":"Here"}]}"#)
+        let model = model(home)
+        #expect(model.config.accounts.map(\.id) == ["claude", "claude-here"])
+        model.removeAccount(id: "claude")
+        #expect(try sharedRemoved(home) == ["claude"])
+    }
+
+    @Test func removingALocalOnlyAccountWritesNothingToTheSharedFile() throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.writeConfig(AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
+        try home.write(".config/tokenjar/config.local.json", #"{"accounts":[{"id":"kimi-here","provider":"kimi","label":"Here"}]}"#)
+        let model = model(home)
+        model.removeAccount(id: "kimi-here")
+        #expect(try sharedRemoved(home).isEmpty)
     }
 
     @Test func aFailedConfigLoadAddsNothing() throws {
@@ -223,8 +247,7 @@ struct AppModelNewProviderTests {
         defer { home.remove() }
         try home.makeDirectory(".claude")
         try home.write(".config/tokenjar/config.json", "{ not json")
-        let model = AppModel(paths: home.paths)
-        model.loadState()
+        let model = model(home)
         model.adoptNewlyDetectedProviders()
         #expect(model.config.accounts.isEmpty)
     }
@@ -233,7 +256,8 @@ struct AppModelNewProviderTests {
         let home = try ModelHome()
         defer { home.remove() }
         try home.makeDirectory(".claude")
-        let model = try loaded(home, AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
+        try home.writeConfig(AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
+        let model = model(home)
         let folder = home.paths.configDirectory.path
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
@@ -243,5 +267,18 @@ struct AppModelNewProviderTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
         model.adoptNewlyDetectedProviders()
         #expect(model.config.accounts.contains { $0.provider == .claude })
+    }
+
+    @Test func theLaunchRefreshAdoptsOnlyWhenAsked() async throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.makeDirectory(".claude")
+        try home.writeConfig(AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
+        let plain = model(home)
+        await plain.launchRefresh(firstPathWait: .milliseconds(1))?.value
+        #expect(!plain.config.accounts.contains { $0.provider == .claude })
+        let adopting = model(home)
+        await adopting.launchRefresh(firstPathWait: .milliseconds(1), adoptingNewProviders: true)?.value
+        #expect(adopting.config.accounts.contains { $0.provider == .claude })
     }
 }

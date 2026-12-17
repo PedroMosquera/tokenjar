@@ -58,7 +58,7 @@ struct ModelsTests {
         #expect(ProviderID.devin.logoName == "windsurf")
         #expect(ProviderID.devin.harness == nil)
         #expect(ProviderID(rawValue: "cursor") == .cursor)
-        #expect(ProviderID.cursor.displayName == "Cursor")
+        #expect(ProviderID.cursor.displayName == "Grok Build")
         #expect(ProviderID.cursor.logoName == "cursor")
         #expect(ProviderID.cursor.harness == nil)
         #expect(ProviderID(rawValue: "higgsfield") == .higgsfield)

@@ -61,10 +61,11 @@ public enum AccountDiscovery {
         }
         let cursorMarkers = [
             systemApplications.appending(path: "Cursor.app"), paths.home.appending(path: "Applications/Cursor.app"),
-            paths.home.appending(path: "Library/Application Support/Cursor"),
+            systemApplications.appending(path: "Grok Build.app"), paths.home.appending(path: "Applications/Grok Build.app"),
+            paths.home.appending(path: "Library/Application Support/Cursor"), paths.home.appending(path: "Library/Application Support/Grok Build"),
         ]
         if cursorMarkers.contains(where: { fm.fileExists(atPath: $0.path) }) {
-            accounts.append(AccountConfig(id: "cursor", provider: .cursor, label: "Cursor", showInMenuBar: false))
+            accounts.append(AccountConfig(id: "cursor", provider: .cursor, label: "Grok Build", showInMenuBar: false))
         }
         return accounts
     }
