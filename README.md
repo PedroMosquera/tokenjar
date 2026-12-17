@@ -141,7 +141,7 @@ On disk it keeps token counts, model ids, timestamps and project folder names, p
 - macOS 14 or later.
 - Command Line Tools with Swift 6.2 or later (`xcode-select --install`). Xcode is not needed.
 - For the Homebrew and curl installs, macOS 15.6 or later (Homebrew checks only for macOS 15).
-- The CLI for each provider you track: `claude`, `codex`, `agy` 1.1.11 or later, `gh` signed in with `gh auth login`, `higgsfield` signed in with `higgsfield auth login`, and `kimi` signed in with `kimi login`. OpenCode, Devin and Cursor need none.
+- The CLI for each provider you track: `claude`, `codex`, `agy` 1.1.11 or later, `gh` signed in with `gh auth login`, `higgsfield` signed in with `higgsfield auth login`, and `kimi` signed in with `kimi login`. OpenCode, Devin and Grok Build need none.
 
 ## Install
 

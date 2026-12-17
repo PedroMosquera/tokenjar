@@ -258,7 +258,7 @@ Update Now is not offered for a copy run from Homebrew's own folders (`Cellar` o
 | `<Homebrew prefix>/opt/tokenjar/Tokenjar.app/Contents/Info.plist` | Only the version, right after `brew upgrade tokenjar` runs for Update Now (above). |
 | Tokenjar's own files in `~/Library/Application Support/Tokenjar/` | `tokenjar.sqlite`, `alert-state.json` and `probe-latch.json`, at launch and as the app runs. |
 
-GitHub Copilot and Higgsfield have no history source; only the `gh` and `higgsfield` commands above. Devin and Cursor have nothing at all.
+GitHub Copilot and Higgsfield have no history source; only the `gh` and `higgsfield` commands above. Devin and Grok Build have nothing at all.
 
 ## What it writes
 
