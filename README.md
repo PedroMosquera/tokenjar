@@ -209,7 +209,7 @@ To clear its data as well, delete `~/Library/Application Support/Tokenjar` (hist
 
 ## First run
 
-If there is no config file yet, Tokenjar writes one with default settings and the accounts it finds: Claude Code in `~/.claude`, a Codex login, opencode's API keys (Zen stays off the menu bar), `agy`, `gh`, `higgsfield` and `kimi` if they are installed, and a Devin, Windsurf or Cursor install. It looks for `gh`, `higgsfield` and `kimi` but does not run them. If you used CodexBar, Settings > General > Import from CodexBar shows what would change before it changes anything.
+If there is no config file yet, Tokenjar writes one with default settings and the accounts it finds: Claude Code in `~/.claude`, a Codex login, opencode's API keys (Zen stays off the menu bar), `agy`, `gh`, `higgsfield` and `kimi` if they are installed, and a Devin, Windsurf or Cursor install. It looks for `gh`, `higgsfield` and `kimi` but does not run them. At each later launch it adds an account for a provider it now finds and the config does not have, unless you removed that provider in Settings. If you used CodexBar, Settings > General > Import from CodexBar shows what would change before it changes anything.
 
 ## Configuration
 

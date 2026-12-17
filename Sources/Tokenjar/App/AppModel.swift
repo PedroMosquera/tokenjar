@@ -322,6 +322,7 @@ final class AppModel {
     func start() {
         signal(SIGPIPE, SIG_IGN)
         loadState()
+        adoptNewlyDetectedProviders()
 
         ticker = Timer.scheduledTimer(withTimeInterval: RefreshScheduler.tickInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -561,6 +562,14 @@ final class AppModel {
             configLoadFailed = true
             setConfigProblem(loadFailureMessage(error), file: Self.fileAtFault(error))
         }
+    }
+
+    /// Adds an account for each provider this Mac has and the config neither has nor lists in `removedProviders`, so a CLI
+    /// installed after first run needs no setup. A failed save is retried at the next launch; `updateConfig` adds nothing after a failed load.
+    func adoptNewlyDetectedProviders() {
+        let discovered = AccountDiscovery.discover(paths: paths, cli: cliLocator(for: config))
+        let add = AccountDiscovery.adoptNewlyDetected(discovered: discovered, existing: config.accounts, removed: config.removedProviders)
+        if !add.isEmpty { updateConfig { $0.accounts.append(contentsOf: add) } }
     }
 
     /// What the app shows after a load of `file` fails, for window renders: nothing is read, and edits stop.

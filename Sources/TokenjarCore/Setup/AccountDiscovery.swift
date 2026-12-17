@@ -1,6 +1,6 @@
 import Foundation
 
-/// Finds accounts already present on this Mac for first-run setup. Reads only file existence and
+/// Finds accounts already present on this Mac, at first run and at later launches. Reads only file existence and
 /// non-secret structure (which entries exist in opencode's auth.json and which logins in its opencode.db); never reads secrets.
 public enum AccountDiscovery {
     /// `environment` supplies XDG_DATA_HOME for opencode's data directory and `systemApplications` is /Applications;
@@ -67,6 +67,13 @@ public enum AccountDiscovery {
             accounts.append(AccountConfig(id: "cursor", provider: .cursor, label: "Cursor", showInMenuBar: false))
         }
         return accounts
+    }
+
+    /// The accounts to add on a launch after the first: `discovered` ones for a provider with no account and not in `removed`.
+    public static func adoptNewlyDetected(discovered: [AccountConfig], existing: [AccountConfig], removed: [String]) -> [AccountConfig] {
+        let present = Set(existing.map(\.provider))
+        let taken = Set(existing.map(\.id))
+        return discovered.filter { !present.contains($0.provider) && !removed.contains($0.provider.rawValue) && !taken.contains($0.id) }
     }
 
     /// False when the file or folder `location` names is missing on this machine; such accounts are hidden. An OpenCode

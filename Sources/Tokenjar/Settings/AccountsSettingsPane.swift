@@ -180,7 +180,7 @@ struct AccountsSettingsPane: View {
     }
 
     private func remove(_ account: AccountConfig) {
-        model.updateConfig { $0.accounts.removeAll { $0.id == account.id } }
+        model.updateConfig { $0.removeAccount(id: account.id) }
         removing = nil
         onSelect(nil)
     }

@@ -168,11 +168,15 @@ public struct AppConfig: Codable, Equatable, Sendable {
     /// Whether pace in windows longer than a day counts every day or only working days (`WorkWeek`).
     public var paceDays: PaceDays
     public var accountOrder: AccountOrder
+    /// Providers whose last account the user removed in Settings. Launch-time discovery skips them. A raw value, so a name
+    /// this build does not know survives a save.
+    public var removedProviders: [String]
 
     public init(
         version: Int = 1, refreshMinutes: Int = 10, menuBar: MenuBarConfig = MenuBarConfig(), alerts: AlertConfig = AlertConfig(),
         accounts: [AccountConfig] = [], cliPaths: [String: String] = [:], launchAtLogin: Bool = false, paceDays: PaceDays = .everyDay,
-        accountOrder: AccountOrder = .manual
+        accountOrder: AccountOrder = .manual,
+        removedProviders: [String] = []
     ) {
         self.version = version
         self.refreshMinutes = refreshMinutes
@@ -183,6 +187,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.launchAtLogin = launchAtLogin
         self.paceDays = paceDays
         self.accountOrder = accountOrder
+        self.removedProviders = removedProviders
     }
 
     public init(from decoder: Decoder) throws {
@@ -197,6 +202,15 @@ public struct AppConfig: Codable, Equatable, Sendable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? d.launchAtLogin
         paceDays = try c.decodeIfPresent(PaceDays.self, forKey: .paceDays) ?? d.paceDays
         accountOrder = try c.decodeIfPresent(AccountOrder.self, forKey: .accountOrder) ?? d.accountOrder
+        removedProviders = try c.decodeIfPresent([String].self, forKey: .removedProviders) ?? d.removedProviders
+    }
+
+    /// Removes the account, and remembers its provider when it was the last one so discovery does not add it back.
+    public mutating func removeAccount(id: String) {
+        guard let removed = accounts.first(where: { $0.id == id }) else { return }
+        accounts.removeAll { $0.id == id }
+        let name = removed.provider.rawValue
+        if !accounts.contains(where: { $0.provider == removed.provider }), !removedProviders.contains(name) { removedProviders.append(name) }
     }
 
     public func thresholds(for account: AccountConfig) -> [Int] {
@@ -304,6 +318,7 @@ public struct ConfigStore: Sendable {
         copyIfEdited(\.launchAtLogin)
         copyIfEdited(\.paceDays)
         copyIfEdited(\.accountOrder)
+        copyIfEdited(\.removedProviders)
         copyIfEdited(\.menuBar.mode)
         copyIfEdited(\.menuBar.icon)
         copyIfEdited(\.menuBar.warnAt)

@@ -227,6 +227,41 @@ struct AccountDiscoveryTests {
         #expect(outside.first?.credential == .file(path: outsideHome.url.appending(path: "opencode/auth.json").standardizedFileURL.path, key: "opencode-go"))
     }
 
+    // MARK: adoptNewlyDetected
+
+    private let kimi = AccountConfig(id: "kimi", provider: .kimi, label: "Kimi Code")
+    private let devin = AccountConfig(id: "devin", provider: .devin, label: "Devin", showInMenuBar: false)
+    private let claude = AccountConfig(id: "claude", provider: .claude, label: "Personal")
+
+    @Test func aDetectedProviderWithNoAccountIsAdded() {
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude, kimi], existing: [claude], removed: []) == [kimi])
+    }
+
+    @Test func aRemovedProviderIsNotAddedBack() {
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude, devin], existing: [claude], removed: ["devin"]).isEmpty)
+    }
+
+    @Test func aSecondAccountOfAProviderTheConfigHasIsNeverAdded() {
+        let work = AccountConfig(id: "claude-work", provider: .claude, label: "Work")
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude], existing: [work], removed: []).isEmpty)
+    }
+
+    @Test func aTakenIDIsNotReused() {
+        let other = AccountConfig(id: "kimi", provider: .claude, label: "Mine")
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [kimi], existing: [other], removed: []).isEmpty)
+    }
+
+    @Test func removingTheLastAccountOfAProviderRemembersItButAnEarlierOneDoesNot() {
+        let work = AccountConfig(id: "claude-work", provider: .claude, label: "Work")
+        var config = AppConfig(accounts: [claude, work, kimi])
+        config.removeAccount(id: "claude")
+        #expect(config.removedProviders.isEmpty)
+        config.removeAccount(id: "claude-work")
+        config.removeAccount(id: "kimi")
+        config.removeAccount(id: "kimi")
+        #expect(config.removedProviders == ["claude", "kimi"])
+    }
+
     // MARK: isAvailable
 
     @Test func claudeAndCodexNeedTheirProfileDirectory() throws {

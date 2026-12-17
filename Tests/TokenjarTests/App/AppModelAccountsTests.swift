@@ -186,3 +186,62 @@ private nonisolated final class Outcome: @unchecked Sendable {
         set { lock.withLock { stored = newValue } }
     }
 }
+
+@MainActor
+struct AppModelNewProviderTests {
+    private func loaded(_ home: ModelHome, _ config: AppConfig) throws -> AppModel {
+        try home.writeConfig(config)
+        let model = AppModel(paths: home.paths)
+        model.loadState()
+        return model
+    }
+
+    /// Other providers found on the Mac running the tests (a real gh or kimi on the search path) may be added too, so the
+    /// assertions look only at Claude, whose folder the test controls.
+    @Test func aProviderFoundAfterFirstRunIsAddedAndSurvivesARemovalOnAnotherLaunchOrMac() throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.makeDirectory(".claude")
+        let copilot = AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")
+
+        let first = try loaded(home, AppConfig(accounts: [copilot]))
+        first.adoptNewlyDetectedProviders()
+        #expect(first.config.accounts.contains { $0.provider == .claude })
+
+        first.updateConfig { $0.removeAccount(id: "claude") }
+        #expect(first.config.removedProviders.contains("claude"))
+
+        // Another launch, or a second Mac reading the same config.json, has no other record to consult.
+        let second = AppModel(paths: home.paths)
+        second.loadState()
+        second.adoptNewlyDetectedProviders()
+        #expect(!second.config.accounts.contains { $0.provider == .claude })
+    }
+
+    @Test func aFailedConfigLoadAddsNothing() throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.makeDirectory(".claude")
+        try home.write(".config/tokenjar/config.json", "{ not json")
+        let model = AppModel(paths: home.paths)
+        model.loadState()
+        model.adoptNewlyDetectedProviders()
+        #expect(model.config.accounts.isEmpty)
+    }
+
+    @Test func aFailedSaveLeavesTheProviderForTheNextLaunch() throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.makeDirectory(".claude")
+        let model = try loaded(home, AppConfig(accounts: [AccountConfig(id: "copilot", provider: .copilot, label: "GitHub")]))
+        let folder = home.paths.configDirectory.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        model.adoptNewlyDetectedProviders()
+        #expect(!model.config.accounts.contains { $0.provider == .claude })
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        model.adoptNewlyDetectedProviders()
+        #expect(model.config.accounts.contains { $0.provider == .claude })
+    }
+}
