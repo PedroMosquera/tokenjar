@@ -151,6 +151,69 @@ struct AccountDiscoveryTests {
         #expect(try discover(home).map(\.id) == ["opencode-go"])
     }
 
+    /// opencode 2.x keeps its logins as rows of opencode.db: an API key is type `key`, the generic `opencode` login is OAuth.
+    private func writeOpenCodeDatabase(_ home: TempHome, _ rows: [(String, String)], at folder: String = ".local/share/opencode") throws {
+        try home.makeDirectory(folder)
+        let db = try OpenCodeFixtureDatabase(at: home.url.appending(path: "\(folder)/opencode.db"))
+        try db.createCredentialTable()
+        for (integration, value) in rows { try db.insertCredential(integration, value: value) }
+        db.close()
+    }
+
+    @Test func opencodeTwoGoLoginInTheDatabaseIsDiscoveredWithoutAnAuthFile() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home) == [AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go")])
+    }
+
+    @Test func opencodeTwoOAuthLoginAddsZenButNotGo() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode", #"{"type":"oauth","access":"REDACTED","refresh":"REDACTED","expires":0}"#)])
+        #expect(try discover(home).map(\.id) == ["opencode-zen"])
+    }
+
+    @Test func aGoLoginInAuthJSONKeepsItsFileCredentialEvenWhenTheDatabaseHasOne() throws {
+        let home = TempHome()
+        try home.write(".local/share/opencode/auth.json", #"{"opencode-go":{"type":"api","key":"REDACTED"}}"#)
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home).first?.credential == .file(path: "~/.local/share/opencode/auth.json", key: "opencode-go"))
+    }
+
+    @Test func aDatabaseGoLoginBeatsAZenOnlyAuthJSONAndLeavesTheAccountFree() throws {
+        let home = TempHome()
+        try home.write(".local/share/opencode/auth.json", #"{"opencode":{"type":"api","key":"REDACTED"}}"#)
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        let go = try #require(discover(home).first)
+        #expect(go.id == "opencode-go")
+        #expect(go.credential == nil)
+    }
+
+    @Test func aMalformedLoginRowDoesNotHideTheOthers() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode", "not json"), ("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home).map(\.id) == ["opencode-go", "opencode-zen"])
+    }
+
+    @Test func openCodeGoIsAvailableFromTheDatabaseAlone() throws {
+        let home = TempHome()
+        let paths = AppPaths(home: home.url)
+        let implicit = AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go")
+        let discoveredEarly = AccountConfig(
+            id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: "~/.local/share/opencode/auth.json", key: "opencode-go")
+        )
+        let elsewhere = AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: "~/keys/auth.json", key: "opencode-go"))
+        let oauthOnly = TempHome()
+        try writeOpenCodeDatabase(oauthOnly, [("opencode", #"{"type":"oauth","access":"REDACTED","refresh":"REDACTED","expires":0}"#)])
+        #expect(!AccountDiscovery.isAvailable(implicit, paths: AppPaths(home: oauthOnly.url), environment: [:]))
+
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(AccountDiscovery.isAvailable(implicit, paths: paths, environment: [:]))
+        #expect(AccountDiscovery.isAvailable(discoveredEarly, paths: paths, environment: [:]))
+        // Another file is another login: a database sitting beside it must not make it available.
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)], at: "keys")
+        #expect(!AccountDiscovery.isAvailable(elsewhere, paths: paths, environment: [:]))
+    }
+
     @Test func honorsXDGDataHome() throws {
         let home = TempHome()
         try home.copyFixture("opencode-auth.json", to: "xdg/opencode/auth.json")

@@ -23,6 +23,24 @@ final class OpenCodeFakeTransport: HTTPTransport, @unchecked Sendable {
     }
 }
 
+/// Answers by the bearer key, so a test can make one key expired and another valid.
+final class OpenCodeKeyedTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private let responses: [String: HTTPResponse]
+    private var sent: [URLRequest] = []
+
+    init(_ responses: [String: HTTPResponse]) { self.responses = responses }
+
+    var requests: [URLRequest] { lock.withLock { sent } }
+    var bearerKeys: [String] { requests.map { ($0.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer ", with: "") } }
+
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        lock.withLock { sent.append(request) }
+        let key = (request.value(forHTTPHeaderField: "Authorization") ?? "").replacingOccurrences(of: "Bearer ", with: "")
+        return responses[key] ?? HTTPResponse(status: 401, body: Data())
+    }
+}
+
 /// Builds an opencode-shaped database with the schemas of opencode 1.18.35. Every string is a placeholder.
 final class OpenCodeFixtureDatabase {
     private var handle: OpaquePointer?
@@ -64,6 +82,22 @@ final class OpenCodeFixtureDatabase {
             CREATE TABLE session_message (id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL,
                                           time_created integer NOT NULL, time_updated integer NOT NULL,
                                           data text NOT NULL, seq integer NOT NULL);
+            """)
+    }
+
+    /// opencode 2.x keeps its logins here instead of in auth.json; the DDL is the one 2.6.0 creates. `value` is the JSON the login stored.
+    func createCredentialTable() throws {
+        try exec("""
+            CREATE TABLE `credential` (`id` text PRIMARY KEY, `integration_id` text, `label` text NOT NULL, `value` text NOT NULL,
+                                       `connector_id` text, `method_id` text, `active` integer,
+                                       `time_created` integer NOT NULL, `time_updated` integer NOT NULL);
+            """)
+    }
+
+    func insertCredential(_ integration: String, value: String, active: Bool = true, updated: Int64 = 1) throws {
+        try exec("""
+            INSERT INTO credential (id, integration_id, label, value, active, time_created, time_updated)
+            VALUES ('cred_\(integration)_\(updated)_\(active ? 1 : 0)', '\(integration)', 'Default', '\(value)', \(active ? 1 : 0), \(updated), \(updated))
             """)
     }
 

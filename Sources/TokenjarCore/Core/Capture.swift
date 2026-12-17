@@ -361,7 +361,7 @@ public enum Capture {
         do {
             key = try OpenCodeLocalData.apiKey(for: account, paths: context.paths, dataDirectory: dataDirectory)
         } catch {
-            return .stopped("No OpenCode Go key was found in opencode's auth.json or the --credential-file entry.")
+            return .stopped("No OpenCode Go key was found in opencode's auth.json, its opencode.db or the --credential-file entry.")
         }
 
         var document: [String: Any] = ["capture": ProviderID.opencodeGo.rawValue]

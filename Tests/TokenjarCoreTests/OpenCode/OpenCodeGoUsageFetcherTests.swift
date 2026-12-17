@@ -107,4 +107,54 @@ struct OpenCodeGoUsageFetcherTests {
         }
         #expect(transport.requests.isEmpty)
     }
+
+    @Test func expiredKeyFallsThroughToTheNextOneAndTheSecondRequestSucceeds() async throws {
+        let transport = OpenCodeKeyedTransport([
+            "sk-stale": HTTPResponse(status: 401, body: Data(#"{"error":{"type":"authentication_error","code":"api_key_expired"}}"#.utf8)),
+            "sk-fresh": HTTPResponse(status: 200, body: try OpenCodeFixtures.data("go-usage.json")),
+        ])
+        let home = TemporaryDirectory()
+        _ = try home.write(#"{"opencode-go":{"type":"api","key":"sk-stale"}}"#, to: ".local/share/opencode/auth.json")
+        let db = try OpenCodeFixtureDatabase(at: home.url.appending(path: ".local/share/opencode/opencode.db"))
+        try db.createCredentialTable()
+        try db.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-fresh"}"#)
+        db.close()
+        let context = FetchContext(http: HTTPClient(transport: transport), paths: AppPaths(home: home.url), now: { [now] in now })
+        let s = try await OpenCodeGoUsageFetcher(environment: [:]).fetch(account, context: context)
+        #expect(s.windows.count == 3)
+        #expect(transport.bearerKeys == ["sk-stale", "sk-fresh"])
+    }
+
+    @Test func everyKeyRejectedIsUnauthorized() async throws {
+        let transport = OpenCodeKeyedTransport([:])
+        let home = TemporaryDirectory()
+        _ = try home.write(#"{"opencode-go":{"type":"api","key":"sk-a"},"opencode":{"type":"api","key":"sk-b"}}"#, to: ".local/share/opencode/auth.json")
+        let context = FetchContext(http: HTTPClient(transport: transport), paths: AppPaths(home: home.url), now: { [now] in now })
+        await #expect(throws: FetchError.unauthorized) {
+            try await OpenCodeGoUsageFetcher(environment: [:]).fetch(account, context: context)
+        }
+        #expect(transport.bearerKeys == ["sk-a", "sk-b"])
+    }
+
+    @Test func aRejectedGoKeyIsNotHiddenByALeftoverKeyWithoutAPlan() async throws {
+        let transport = OpenCodeKeyedTransport(["sk-go": HTTPResponse(status: 401, body: Data()), "sk-zen": HTTPResponse(status: 403, body: Data())])
+        let home = TemporaryDirectory()
+        _ = try home.write(#"{"opencode-go":{"type":"api","key":"sk-go"},"opencode":{"type":"api","key":"sk-zen"}}"#, to: ".local/share/opencode/auth.json")
+        let context = FetchContext(http: HTTPClient(transport: transport), paths: AppPaths(home: home.url), now: { [now] in now })
+        await #expect(throws: FetchError.unauthorized) {
+            try await OpenCodeGoUsageFetcher(environment: [:]).fetch(account, context: context)
+        }
+        #expect(transport.bearerKeys == ["sk-go", "sk-zen"])
+    }
+
+    @Test func aKeyWithoutAPlanStopsTheSearchInsteadOfTryingTheNext() async throws {
+        let transport = OpenCodeKeyedTransport(["sk-a": HTTPResponse(status: 403, body: Data())])
+        let home = TemporaryDirectory()
+        _ = try home.write(#"{"opencode-go":{"type":"api","key":"sk-a"},"opencode":{"type":"api","key":"sk-b"}}"#, to: ".local/share/opencode/auth.json")
+        let context = FetchContext(http: HTTPClient(transport: transport), paths: AppPaths(home: home.url), now: { [now] in now })
+        await #expect(throws: FetchError.noSubscription(OpenCodeGoUsageFetcher.noSubscriptionMessage)) {
+            try await OpenCodeGoUsageFetcher(environment: [:]).fetch(account, context: context)
+        }
+        #expect(transport.bearerKeys == ["sk-a"])
+    }
 }

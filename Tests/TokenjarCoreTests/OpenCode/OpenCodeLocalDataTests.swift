@@ -68,4 +68,93 @@ struct OpenCodeLocalDataTests {
         account.profileDir = "~/oc"
         #expect(OpenCodeLocalData.dataDirectory(for: account, paths: paths, environment: ["XDG_DATA_HOME": "/data"]).path == "/Users/placeholder/oc")
     }
+
+    // MARK: opencode 2.x keeps its logins in opencode.db
+
+    private func keys(_ account: AccountConfig, in dir: TemporaryDirectory) -> [String] {
+        OpenCodeLocalData.apiKeys(for: account, paths: AppPaths(home: dir.url), dataDirectory: dir.url)
+    }
+
+    private func database(in dir: TemporaryDirectory, _ build: (OpenCodeFixtureDatabase) throws -> Void) throws {
+        let db = try OpenCodeFixtureDatabase(at: dir.url.appending(path: "opencode.db"))
+        try db.createCredentialTable()
+        try build(db)
+        db.close()
+    }
+
+    @Test func keyComesFromTheDatabaseWhenAuthJSONHasNone() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-db"}"#) }
+        #expect(try key(account(nil), in: dir) == "sk-db")
+        #expect(OpenCodeLocalData.credentialNames(dataDirectory: dir.url) == ["opencode-go"])
+    }
+
+    @Test func staleAuthKeyIsTriedBeforeTheDatabaseOneAndNeitherIsDropped() throws {
+        let dir = TemporaryDirectory()
+        _ = try dir.write(#"{"opencode-go":{"type":"api","key":"sk-stale"}}"#, to: "auth.json")
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-fresh"}"#) }
+        #expect(keys(account(nil), in: dir) == ["sk-stale", "sk-fresh"])
+        let file = dir.url.appending(path: "auth.json").path
+        #expect(keys(account(.file(path: file, key: "opencode-go")), in: dir) == ["sk-stale", "sk-fresh"])
+    }
+
+    @Test func goEntryOutranksTheGenericOneAcrossBothSources() throws {
+        let dir = TemporaryDirectory()
+        _ = try dir.write(#"{"opencode":{"type":"api","key":"sk-generic"}}"#, to: "auth.json")
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-go"}"#) }
+        #expect(keys(account(nil), in: dir) == ["sk-go", "sk-generic"])
+    }
+
+    @Test func identicalKeysInBothSourcesAreTriedOnce() throws {
+        let dir = TemporaryDirectory()
+        _ = try dir.write(#"{"opencode-go":{"type":"api","key":"sk-same"}}"#, to: "auth.json")
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-same"}"#) }
+        #expect(keys(account(nil), in: dir) == ["sk-same"])
+    }
+
+    @Test func databaseOnlyReadsActiveApiRowsAndTheNewestWins() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) {
+            try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-old"}"#, updated: 1)
+            try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-new"}"#, updated: 2)
+            try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-inactive"}"#, active: false, updated: 3)
+            try $0.insertCredential("opencode", value: #"{"type":"oauth","access":"placeholder","refresh":"placeholder","expires":0}"#, updated: 4)
+        }
+        #expect(keys(account(nil), in: dir) == ["sk-new"])
+    }
+
+    @Test func databaseNeverFeedsAFileCredentialPointingElsewhere() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-db"}"#) }
+        let custom = try dir.write(#"{"work":{"type":"api","key":"sk-work"}}"#, to: "other/keys.json")
+        #expect(keys(account(.file(path: custom.path, key: "work")), in: dir) == ["sk-work"])
+        #expect(keys(account(.file(path: custom.path, key: "missing")), in: dir) == [])
+    }
+
+    @Test func aFileCredentialElsewhereNeverReadsTheDatabaseEvenForTheSameEntryName() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) { try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-db"}"#) }
+        let custom = try dir.write(#"{"opencode-go":{"type":"api","key":"sk-file"}}"#, to: "other/keys.json")
+        #expect(keys(account(.file(path: custom.path, key: "opencode-go")), in: dir) == ["sk-file"])
+    }
+
+    @Test func malformedRowsAreSkippedAndAnOAuthRowYieldsNoKey() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) {
+            try $0.insertCredential("opencode-go", value: "not json", updated: 5)
+            try $0.insertCredential("opencode-go", value: #"{"type":"key","key":"sk-ok"}"#, updated: 1)
+            try $0.insertCredential("opencode", value: #"{"type":"oauth","key":"sk-must-not-be-read","access":"a","refresh":"r","expires":0}"#, updated: 9)
+        }
+        #expect(keys(account(nil), in: dir) == ["sk-ok"])
+        #expect(OpenCodeLocalData.keyCredentialNames(dataDirectory: dir.url) == ["opencode-go"])
+    }
+
+    @Test func aDatabaseWithoutACredentialTableIsNotSignedIn() throws {
+        let dir = TemporaryDirectory()
+        let db = try OpenCodeFixtureDatabase(at: dir.url.appending(path: "opencode.db"))
+        try db.createV1Tables()
+        db.close()
+        #expect(throws: FetchError.notSignedIn) { try key(account(nil), in: dir) }
+        #expect(OpenCodeLocalData.credentialNames(dataDirectory: dir.url) == [])
+    }
 }
