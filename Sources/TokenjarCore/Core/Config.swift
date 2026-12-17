@@ -205,9 +205,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         removedProviders = try c.decodeIfPresent([String].self, forKey: .removedProviders) ?? d.removedProviders
     }
 
-    /// The provider to add to `removedProviders` when the user removes account `id`: only an account config.json holds, and
-    /// only when no other config.json account has that provider. `shared` is config.json's accounts, not the merged view,
-    /// because config.local.json accounts belong to one Mac and a record is written to the file every Mac reads.
+    /// The provider to record in `removedProviders` when account `id` goes: only if config.json holds it and no other
+    /// config.json account shares its provider. `shared` is config.json's accounts, since the record is read by every Mac.
     public static func providerToRecord(removing id: String, shared: [AccountConfig]) -> String? {
         guard let removed = shared.first(where: { $0.id == id }) else { return nil }
         return shared.contains { $0.id != id && $0.provider == removed.provider } ? nil : removed.provider.rawValue
