@@ -1,8 +1,8 @@
 import Foundation
 
 /// OpenCode Go limits from `GET https://opencode.ai/zen/go/v1/usage`, the only request the app sends with a key.
-/// The API key comes from the account's credential, else from opencode's auth.json; it is sent only in the
-/// Authorization header and never logged or returned.
+/// The API key comes from the account's credential, else from opencode's auth.json or database; it is sent only
+/// in the Authorization header and never logged or returned.
 public struct OpenCodeGoUsageFetcher: UsageFetcher {
     public static let usageURL = URL(string: "https://opencode.ai/zen/go/v1/usage")!
 
@@ -18,7 +18,25 @@ public struct OpenCodeGoUsageFetcher: UsageFetcher {
 
     public func fetch(_ account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot {
         let dataDirectory = OpenCodeLocalData.dataDirectory(for: account, paths: context.paths, environment: environment)
-        let key = try OpenCodeLocalData.apiKey(for: account, paths: context.paths, dataDirectory: dataDirectory)
+        let keys = OpenCodeLocalData.apiKeys(for: account, paths: context.paths, dataDirectory: dataDirectory)
+        guard !keys.isEmpty else { throw FetchError.notSignedIn }
+        // A rejected key is not the end while another one is on this Mac. If the rest answer "no plan", the rejection
+        // is what the user needs to hear: the key that matters expired and the leftover one is some other login.
+        var rejected = false
+        for (index, key) in keys.enumerated() {
+            do {
+                return try await fetch(with: key, account: account, context: context)
+            } catch FetchError.unauthorized {
+                rejected = true
+                if index == keys.count - 1 { throw FetchError.unauthorized }
+            } catch FetchError.noSubscription where rejected {
+                throw FetchError.unauthorized
+            }
+        }
+        throw FetchError.unauthorized
+    }
+
+    private func fetch(with key: String, account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot {
         let response: HTTPResponse
         do {
             response = try await context.http.get(Self.usageURL, headers: ["Authorization": "Bearer \(key)"], timeout: 20)

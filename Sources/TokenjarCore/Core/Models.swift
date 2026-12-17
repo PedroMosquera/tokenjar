@@ -22,7 +22,7 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable, Hashable {
         case .copilot: "GitHub Copilot"
         case .higgsfield: "Higgsfield"
         case .devin: "Devin"
-        case .cursor: "Cursor"
+        case .cursor: "Grok Build"
         case .kimi: "Kimi"
         }
     }
@@ -56,7 +56,7 @@ public enum ProviderID: String, Codable, CaseIterable, Sendable, Hashable {
         }
     }
 
-    /// Opened in the browser, never fetched. Antigravity has no official status page, and Cursor's redirects to xAI's.
+    /// Opened in the browser, never fetched. Antigravity has no official status page, and Grok Build's (formerly Cursor) redirects to xAI's.
     public var statusPageURL: URL? {
         switch self {
         case .claude: URL(string: "https://status.claude.com")

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Finds accounts already present on this Mac for first-run setup. Reads only file existence and
-/// non-secret structure (which keys exist in opencode's auth.json); never reads token values.
+/// Finds accounts already present on this Mac, at first run and at later launches. Reads only file existence and
+/// non-secret structure (which entries exist in opencode's auth.json and which logins in its opencode.db); never reads secrets.
 public enum AccountDiscovery {
     /// `environment` supplies XDG_DATA_HOME for opencode's data directory and `systemApplications` is /Applications;
     /// tests pass their own.
@@ -20,10 +20,20 @@ public enum AccountDiscovery {
         let authFile = openCodeAuthFile(paths: paths, environment: environment)
         let entries = topLevelKeys(of: authFile)
         let authPath = portablePath(authFile, home: paths.home)
-        if let key = ["opencode-go", "opencode"].first(where: entries.contains) {
-            accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: authPath, key: key)))
+        let dataDirectory = authFile.deletingLastPathComponent()
+        let databaseKeys = OpenCodeLocalData.keyCredentialNames(dataDirectory: dataDirectory)
+        // An account that names no file is read from both stores in order, so it is the one to write whenever the Go login
+        // is only in the database: a file credential naming `opencode` would never look there.
+        if entries.contains("opencode-go") {
+            accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: authPath, key: "opencode-go")))
+        } else if databaseKeys.contains("opencode-go") {
+            accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go"))
+        } else if entries.contains("opencode") {
+            accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: authPath, key: "opencode")))
+        } else if databaseKeys.contains("opencode") {
+            accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go"))
         }
-        if entries.contains("opencode") {
+        if entries.contains("opencode") || OpenCodeLocalData.credentialNames(dataDirectory: dataDirectory).contains("opencode") {
             accounts.append(AccountConfig(
                 id: "opencode-zen", provider: .opencodeZen, label: "Zen", credential: .file(path: authPath, key: "opencode"), showInMenuBar: false
             ))
@@ -51,23 +61,37 @@ public enum AccountDiscovery {
         }
         let cursorMarkers = [
             systemApplications.appending(path: "Cursor.app"), paths.home.appending(path: "Applications/Cursor.app"),
-            paths.home.appending(path: "Library/Application Support/Cursor"),
+            systemApplications.appending(path: "Grok Build.app"), paths.home.appending(path: "Applications/Grok Build.app"),
+            paths.home.appending(path: "Library/Application Support/Cursor"), paths.home.appending(path: "Library/Application Support/Grok Build"),
         ]
         if cursorMarkers.contains(where: { fm.fileExists(atPath: $0.path) }) {
-            accounts.append(AccountConfig(id: "cursor", provider: .cursor, label: "Cursor", showInMenuBar: false))
+            accounts.append(AccountConfig(id: "cursor", provider: .cursor, label: "Grok Build", showInMenuBar: false))
         }
         return accounts
     }
 
+    /// The accounts to add on a launch after the first: `discovered` ones for a provider with no account and not in `removed`.
+    public static func adoptNewlyDetected(discovered: [AccountConfig], existing: [AccountConfig], removed: [String]) -> [AccountConfig] {
+        let present = Set(existing.map(\.provider))
+        let taken = Set(existing.map(\.id))
+        return discovered.filter { !present.contains($0.provider) && !removed.contains($0.provider.rawValue) && !taken.contains($0.id) }
+    }
+
     /// False when the file or folder `location` names is missing on this machine; such accounts are hidden. An OpenCode
-    /// Go account without a credential falls back to opencode's own auth.json, as its fetcher does.
+    /// Go account without a credential is read from opencode's own auth.json and database, as its fetcher does.
     public static func isAvailable(
         _ account: AccountConfig, paths: AppPaths, environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Bool {
         guard let location = location(of: account, paths: paths, environment: environment) else { return true }
         switch account.provider {
         case .claude, .codex, .copilot, .higgsfield, .kimi: return isDirectory(location)
-        case .opencodeGo, .opencodeZen, .antigravity, .devin, .cursor: return FileManager.default.fileExists(atPath: location.path)
+        case .opencodeGo:
+            if FileManager.default.fileExists(atPath: location.path) { return true }
+            // opencode 2.x has no auth.json; its own file is the only one whose logins the database can stand in for.
+            guard location.standardizedFileURL == openCodeAuthFile(paths: paths, environment: environment).standardizedFileURL else { return false }
+            return !OpenCodeLocalData.keyCredentialNames(dataDirectory: location.deletingLastPathComponent())
+                .isDisjoint(with: OpenCodeLocalData.defaultAuthEntries)
+        case .opencodeZen, .antigravity, .devin, .cursor: return FileManager.default.fileExists(atPath: location.path)
         }
     }
 

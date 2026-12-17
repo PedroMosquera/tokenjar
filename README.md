@@ -39,7 +39,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 | Higgsfield | `higgsfield account status --json`, read-only. A credit balance rather than a limit, so it stays off the menu bar. | Shows the plan name the CLI reports. Only Free has been seen. |
 | Kimi Code | `kimi web`, the CLI's own local server, started for each check and stopped after. Tokenjar asks its usage route on 127.0.0.1. | Shows the plan name Kimi reports. Only Plus has been seen. |
 
-Devin (which now includes Windsurf) and Cursor share no usage with local apps, so they have no card. Their page in Settings opens the provider's usage page.
+Devin (which now includes Windsurf) and Grok Build share no usage with local apps, so they have no card. Their page in Settings opens the provider's usage page.
 
 The Antigravity reader has been checked against agy 1.5.15 on one account; agy's JSON is undocumented. The Kimi routes are undocumented. Copilot's endpoint is undocumented, and most Copilot plans have not been checked against a real account.
 
@@ -209,7 +209,7 @@ To clear its data as well, delete `~/Library/Application Support/Tokenjar` (hist
 
 ## First run
 
-If there is no config file yet, Tokenjar writes one with default settings and the accounts it finds: Claude Code in `~/.claude`, a Codex login, opencode's API keys (Zen stays off the menu bar), `agy`, `gh`, `higgsfield` and `kimi` if they are installed, and a Devin, Windsurf or Cursor install. It looks for `gh`, `higgsfield` and `kimi` but does not run them. If you used CodexBar, Settings > General > Import from CodexBar shows what would change before it changes anything.
+If there is no config file yet, Tokenjar writes one with default settings and the accounts it finds: Claude Code in `~/.claude`, a Codex login, opencode's API keys (Zen stays off the menu bar), `agy`, `gh`, `higgsfield` and `kimi` if they are installed, and a Devin, Windsurf or Grok Build install. It looks for `gh`, `higgsfield` and `kimi` but does not run them. At each later launch it adds an account for a provider it now finds and the config does not have, unless you removed that provider in Settings. If you used CodexBar, Settings > General > Import from CodexBar shows what would change before it changes anything.
 
 ## Configuration
 
@@ -226,7 +226,7 @@ Settings writes everything to `~/.config/tokenjar/config.json`, and you can edit
 
 Pick an `id` once and keep it. History and alerts are stored under it.
 
-The file holds no secrets, only where keys live, so it can sit in a dotfiles repo and be symlinked into place on each Mac (`stow --no-folding` works). Anything that should differ on one Mac, such as a label, goes in `config.local.json` next to it. History and alert state stay on each Mac. Update Tokenjar on every Mac before adding a Cursor or Higgsfield account to a shared file: an older build cannot load a config that names a provider it does not know. [docs/configuration.md](docs/configuration.md) has every field and the details of the shared setup.
+The file holds no secrets, only where keys live, so it can sit in a dotfiles repo and be symlinked into place on each Mac (`stow --no-folding` works). Anything that should differ on one Mac, such as a label, goes in `config.local.json` next to it. History and alert state stay on each Mac. Update Tokenjar on every Mac that shares the file: a newer build adds the providers it finds on its own, such as Grok Build or Higgsfield, and an older build cannot load a config that names a provider it does not know. [docs/configuration.md](docs/configuration.md) has every field and the details of the shared setup.
 
 ## Troubleshooting
 

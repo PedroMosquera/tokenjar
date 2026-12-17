@@ -27,6 +27,6 @@ struct CursorUsageFetcherTests {
         #expect(snapshot.source == "usage page")
         #expect(snapshot.fetchedAt == now)
         #expect(snapshot.provider == .cursor)
-        #expect(snapshot.notes == ["Cursor doesn't share your usage with local apps. Open the usage page to see it."])
+        #expect(snapshot.notes == ["Grok Build (formerly Cursor) doesn't share your usage with local apps. Open the usage page to see it."])
     }
 }

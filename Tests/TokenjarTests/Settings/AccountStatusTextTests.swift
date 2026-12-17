@@ -226,7 +226,7 @@ struct AccountStatusTextTests {
         let cursor = AccountConfig(id: "cursor", provider: .cursor, label: "Cursor")
         let line = text(cursor, AccountStatus(snapshot: snapshot(cursor)))
         #expect(line.text == "Opens cursor.com")
-        #expect(line.detail == "Cursor doesn't share your usage with local apps, so this account opens its usage page. Tokenjar runs nothing for it and reads nothing.")
+        #expect(line.detail == "Grok Build doesn't share your usage with local apps, so this account opens its usage page. Tokenjar runs nothing for it and reads nothing.")
     }
 
     @Test func anAccountThatIsOffSaysSoEvenWithOldData() {

@@ -15,7 +15,7 @@ struct AccountsSettingsPane: View {
                 ContentUnavailableView {
                     Label("No Accounts", systemImage: "person.crop.circle.badge.plus")
                 } description: {
-                    Text("Add Claude, Codex, OpenCode, Antigravity, Copilot, Devin or Cursor to track its limits.")
+                    Text("Add Claude, Codex, OpenCode, Antigravity, Copilot, Devin or Grok Build to track its limits.")
                 } actions: {
                     addMenu { Text("Add Account") }
                         .menuStyle(.button)
@@ -180,7 +180,7 @@ struct AccountsSettingsPane: View {
     }
 
     private func remove(_ account: AccountConfig) {
-        model.updateConfig { $0.accounts.removeAll { $0.id == account.id } }
+        model.removeAccount(id: account.id)
         removing = nil
         onSelect(nil)
     }

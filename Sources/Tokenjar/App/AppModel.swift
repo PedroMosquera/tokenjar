@@ -336,14 +336,14 @@ final class AppModel {
             },
         ]
         network.start { [weak self] path in self?.networkPathChanged(path) }
-        Task { await launchRefresh() }
+        Task { await launchRefresh(adoptingNewProviders: true) }
         scanHistory()
     }
 
     /// The launch refresh waits for the monitor's first report, or `firstPathWait` without one, so a launch while
-    /// offline spawns nothing that needs the network.
+    /// offline spawns nothing that needs the network. Accounts adopted here wait with it.
     @discardableResult
-    func launchRefresh(firstPathWait: Duration = .seconds(1)) async -> Task<Void, Never>? {
+    func launchRefresh(firstPathWait: Duration = .seconds(1), adoptingNewProviders: Bool = false) async -> Task<Void, Never>? {
         if networkWatch.path == nil {
             await withCheckedContinuation { continuation in
                 firstPathWaiters.append(continuation)
@@ -353,6 +353,7 @@ final class AppModel {
                 }
             }
         }
+        if adoptingNewProviders { adoptNewlyDetectedProviders() }
         return refresh(force: true)
     }
 
@@ -560,6 +561,23 @@ final class AppModel {
         } catch {
             configLoadFailed = true
             setConfigProblem(loadFailureMessage(error), file: Self.fileAtFault(error))
+        }
+    }
+
+    /// Adds an account for each detected provider the config neither has nor lists in `removedProviders`. A failed save is
+    /// retried at the next launch; `updateConfig` adds nothing after a failed load.
+    func adoptNewlyDetectedProviders() {
+        let discovered = AccountDiscovery.discover(paths: paths, cli: cliLocator(for: config))
+        let add = AccountDiscovery.adoptNewlyDetected(discovered: discovered, existing: config.accounts, removed: config.removedProviders)
+        if !add.isEmpty { updateConfig { $0.accounts.append(contentsOf: add) } }
+    }
+
+    /// Removes an account in Settings. The provider is recorded against config.json's own accounts, not the merged view.
+    func removeAccount(id: String) {
+        let record = AppConfig.providerToRecord(removing: id, shared: baseConfig.accounts)
+        updateConfig { config in
+            config.accounts.removeAll { $0.id == id }
+            if let record, !config.removedProviders.contains(record) { config.removedProviders.append(record) }
         }
     }
 

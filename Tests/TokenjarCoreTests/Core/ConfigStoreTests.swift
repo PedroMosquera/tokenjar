@@ -520,4 +520,13 @@ struct ConfigStoreTests {
         let saved = try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: paths.configFile))
         #expect(saved.accounts.map(\.id) == ["copilot", "claude"])
     }
+
+    @Test func aSaveAddsOnlyTheRemovedProvidersTheEditAddedAndKeepsTheSharedOnes() {
+        let base = AppConfig(removedProviders: ["devin"])
+        let merged = AppConfig(removedProviders: ["cursor"])
+        var edited = merged
+        edited.removedProviders.append("kimi")
+        let out = ConfigStore.apply(from: merged, to: edited, onto: base)
+        #expect(out.removedProviders == ["devin", "kimi"])
+    }
 }

@@ -64,13 +64,16 @@ struct AccountDiscoveryTests {
     }
 
     /// Existence only, as for Devin: Cursor's data folder holds its login tokens and is never opened.
-    @Test(arguments: ["SystemApplications/Cursor.app", "Applications/Cursor.app", "Library/Application Support/Cursor"])
+    @Test(arguments: [
+        "SystemApplications/Cursor.app", "Applications/Cursor.app", "Library/Application Support/Cursor",
+        "SystemApplications/Grok Build.app", "Applications/Grok Build.app", "Library/Application Support/Grok Build",
+    ])
     func anyCursorInstallProposesALinkOnlyCursorAccount(marker: String) throws {
         let home = TempHome()
         try home.makeDirectory(marker)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: home.url.appending(path: marker).path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.url.appending(path: marker).path) }
-        let account = AccountConfig(id: "cursor", provider: .cursor, label: "Cursor", showInMenuBar: false)
+        let account = AccountConfig(id: "cursor", provider: .cursor, label: "Grok Build", showInMenuBar: false)
         #expect(try discover(home) == [account])
         #expect(AccountDiscovery.location(of: account, paths: AppPaths(home: home.url), environment: [:]) == nil)
         #expect(AccountDiscovery.isAvailable(account, paths: AppPaths(home: home.url), environment: [:]))
@@ -151,6 +154,69 @@ struct AccountDiscoveryTests {
         #expect(try discover(home).map(\.id) == ["opencode-go"])
     }
 
+    /// opencode 2.x keeps its logins as rows of opencode.db: an API key is type `key`, the generic `opencode` login is OAuth.
+    private func writeOpenCodeDatabase(_ home: TempHome, _ rows: [(String, String)], at folder: String = ".local/share/opencode") throws {
+        try home.makeDirectory(folder)
+        let db = try OpenCodeFixtureDatabase(at: home.url.appending(path: "\(folder)/opencode.db"))
+        try db.createCredentialTable()
+        for (integration, value) in rows { try db.insertCredential(integration, value: value) }
+        db.close()
+    }
+
+    @Test func opencodeTwoGoLoginInTheDatabaseIsDiscoveredWithoutAnAuthFile() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home) == [AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go")])
+    }
+
+    @Test func opencodeTwoOAuthLoginAddsZenButNotGo() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode", #"{"type":"oauth","access":"REDACTED","refresh":"REDACTED","expires":0}"#)])
+        #expect(try discover(home).map(\.id) == ["opencode-zen"])
+    }
+
+    @Test func aGoLoginInAuthJSONKeepsItsFileCredentialEvenWhenTheDatabaseHasOne() throws {
+        let home = TempHome()
+        try home.write(".local/share/opencode/auth.json", #"{"opencode-go":{"type":"api","key":"REDACTED"}}"#)
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home).first?.credential == .file(path: "~/.local/share/opencode/auth.json", key: "opencode-go"))
+    }
+
+    @Test func aDatabaseGoLoginBeatsAZenOnlyAuthJSONAndLeavesTheAccountFree() throws {
+        let home = TempHome()
+        try home.write(".local/share/opencode/auth.json", #"{"opencode":{"type":"api","key":"REDACTED"}}"#)
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        let go = try #require(discover(home).first)
+        #expect(go.id == "opencode-go")
+        #expect(go.credential == nil)
+    }
+
+    @Test func aMalformedLoginRowDoesNotHideTheOthers() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode", "not json"), ("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(try discover(home).map(\.id) == ["opencode-go", "opencode-zen"])
+    }
+
+    @Test func openCodeGoIsAvailableFromTheDatabaseAlone() throws {
+        let home = TempHome()
+        let paths = AppPaths(home: home.url)
+        let implicit = AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go")
+        let discoveredEarly = AccountConfig(
+            id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: "~/.local/share/opencode/auth.json", key: "opencode-go")
+        )
+        let elsewhere = AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: "~/keys/auth.json", key: "opencode-go"))
+        let oauthOnly = TempHome()
+        try writeOpenCodeDatabase(oauthOnly, [("opencode", #"{"type":"oauth","access":"REDACTED","refresh":"REDACTED","expires":0}"#)])
+        #expect(!AccountDiscovery.isAvailable(implicit, paths: AppPaths(home: oauthOnly.url), environment: [:]))
+
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)])
+        #expect(AccountDiscovery.isAvailable(implicit, paths: paths, environment: [:]))
+        #expect(AccountDiscovery.isAvailable(discoveredEarly, paths: paths, environment: [:]))
+        // Another file is another login: a database sitting beside it must not make it available.
+        try writeOpenCodeDatabase(home, [("opencode-go", #"{"type":"key","key":"REDACTED"}"#)], at: "keys")
+        #expect(!AccountDiscovery.isAvailable(elsewhere, paths: paths, environment: [:]))
+    }
+
     @Test func honorsXDGDataHome() throws {
         let home = TempHome()
         try home.copyFixture("opencode-auth.json", to: "xdg/opencode/auth.json")
@@ -162,6 +228,42 @@ struct AccountDiscoveryTests {
         try outsideHome.copyFixture("opencode-auth.json", to: "opencode/auth.json")
         let outside = try discover(home, environment: ["XDG_DATA_HOME": outsideHome.url.path])
         #expect(outside.first?.credential == .file(path: outsideHome.url.appending(path: "opencode/auth.json").standardizedFileURL.path, key: "opencode-go"))
+    }
+
+    // MARK: adoptNewlyDetected
+
+    private let kimi = AccountConfig(id: "kimi", provider: .kimi, label: "Kimi Code")
+    private let devin = AccountConfig(id: "devin", provider: .devin, label: "Devin", showInMenuBar: false)
+    private let claude = AccountConfig(id: "claude", provider: .claude, label: "Personal")
+
+    @Test func aDetectedProviderWithNoAccountIsAdded() {
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude, kimi], existing: [claude], removed: []) == [kimi])
+    }
+
+    @Test func aRemovedProviderIsNotAddedBack() {
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude, devin], existing: [claude], removed: ["devin"]).isEmpty)
+    }
+
+    @Test func aSecondAccountOfAProviderTheConfigHasIsNeverAdded() {
+        let work = AccountConfig(id: "claude-work", provider: .claude, label: "Work")
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [claude], existing: [work], removed: []).isEmpty)
+    }
+
+    @Test func aTakenIDIsNotReused() {
+        let other = AccountConfig(id: "kimi", provider: .claude, label: "Mine")
+        #expect(AccountDiscovery.adoptNewlyDetected(discovered: [kimi], existing: [other], removed: []).isEmpty)
+    }
+
+    @Test func onlyTheLastSharedAccountOfAProviderIsRecordedAsRemoved() {
+        let work = AccountConfig(id: "claude-work", provider: .claude, label: "Work")
+        let shared = [claude, work, kimi]
+        #expect(AppConfig.providerToRecord(removing: "claude", shared: shared) == nil)
+        #expect(AppConfig.providerToRecord(removing: "kimi", shared: shared) == "kimi")
+        #expect(AppConfig.providerToRecord(removing: "claude", shared: [claude, kimi]) == "claude")
+    }
+
+    @Test func anAccountConfigJSONDoesNotHoldIsNeverRecorded() {
+        #expect(AppConfig.providerToRecord(removing: "kimi-here", shared: [claude]) == nil)
     }
 
     // MARK: isAvailable
