@@ -123,7 +123,7 @@ Each account has its own page with its status, the fix when a check fails, and b
 
 ## Privacy
 
-Tokenjar never stores or refreshes an OAuth token: each CLI keeps and renews its own login. The one token it reads is opencode's own login, for the OpenCode Go request, when no API key works. It has no telemetry, and it checks for updates only when you ask: Settings > About has a Check Now button, and an optional Automatic setting that asks GitHub once a day. It never imports browser cookies.
+Tokenjar never stores or refreshes an OAuth token: each CLI keeps and renews its own login. The one token it reads is opencode's own login, for the OpenCode Go request, when no API key is found or every key is rejected as unauthorized. It has no telemetry, and it checks for updates only when you ask: Settings > About has a Check Now button, and an optional Automatic setting that asks GitHub once a day. It never imports browser cookies.
 
 The app sends only these requests itself, and a test fails if another endpoint is added:
 
