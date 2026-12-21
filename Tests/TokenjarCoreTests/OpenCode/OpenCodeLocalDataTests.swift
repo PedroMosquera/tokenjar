@@ -177,6 +177,7 @@ struct OpenCodeLocalDataTests {
         try database(in: dir) {
             try $0.insertCredential("opencode", value: login(access: "oc-expired", expiresIn: -60))
             try $0.insertCredential("openai", value: login(access: "openai-access"), updated: 2)
+            try $0.insertCredential("opencode", value: login(access: "oc-inactive"), active: false, updated: 3)
         }
         #expect(keys(account(nil), in: dir, now: Self.now) == [])
         #expect(!OpenCodeLocalData.signedInToOpenCode(dataDirectory: dir.url, now: Self.now))

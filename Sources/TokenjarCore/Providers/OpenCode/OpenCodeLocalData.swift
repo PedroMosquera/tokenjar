@@ -16,7 +16,7 @@ enum OpenCodeLocalData {
     /// opencode's auth.json entries that may hold a Go key, most specific first.
     static let defaultAuthEntries = ["opencode-go", "opencode"]
 
-    /// Resolves the API key for an OpenCode account: the first of `apiKeys`. Missing key: `FetchError.notSignedIn`.
+    /// The first of `apiKeys`, which can be the login token when no key exists. Missing key: `FetchError.notSignedIn`.
     static func apiKey(for account: AccountConfig, paths: AppPaths, dataDirectory: URL) throws -> String {
         guard let key = apiKeys(for: account, paths: paths, dataDirectory: dataDirectory).first else { throw FetchError.notSignedIn }
         return key

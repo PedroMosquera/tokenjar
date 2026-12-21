@@ -1,8 +1,8 @@
 import Foundation
 
 /// OpenCode Go limits from `GET https://opencode.ai/zen/go/v1/usage`, the only request the app sends with a key.
-/// The API key comes from the account's credential, else from opencode's auth.json or database; it is sent only
-/// in the Authorization header and never logged or returned.
+/// Each candidate from `OpenCodeLocalData.apiKeys`, an API key or last opencode's own login token, is sent only in the
+/// Authorization header and never logged or returned.
 public struct OpenCodeGoUsageFetcher: UsageFetcher {
     public static let usageURL = URL(string: "https://opencode.ai/zen/go/v1/usage")!
 

@@ -10,9 +10,9 @@ struct AccountDetailView: View {
 
     @SettingsState private var dashboardError = false
     @SettingsState private var signInFailed = false
-    /// The account handed to Terminal to sign in. It is checked again each time Tokenjar comes back to the front
-    /// until a check stops failing on the login, since the CLI's login finishes outside the app.
-    @SettingsState private var awaitingSignInID: String?
+    /// Set by Sign In in Terminal: the login finishes outside the app, so each return to Tokenjar checks the account
+    /// again until a check that ran no longer fails on the login.
+    @SettingsState private var awaitingSignIn = false
 
     var body: some View {
         Form {
@@ -422,24 +422,18 @@ struct AccountDetailView: View {
     private func openSignIn(_ command: String) {
         do {
             try TerminalLauncher.signIn(command: command, account: account)
-            awaitingSignInID = account.id
+            awaitingSignIn = true
         } catch {
             signInFailed = true
         }
     }
 
     private func recheckAfterSignIn() {
-        guard let id = awaitingSignInID else { return }
-        guard id == account.id else {
-            awaitingSignInID = nil
-            return
-        }
+        guard awaitingSignIn, let check = model.refresh(accountID: account.id) else { return }
         let account = account
         Task {
-            await model.refresh(accountID: id)?.value
-            if !SignInRecheck.stillWaiting(after: model.status(for: account).error), awaitingSignInID == id {
-                awaitingSignInID = nil
-            }
+            await check.value
+            if !SignInRecheck.stillWaiting(after: model.status(for: account).error) { awaitingSignIn = false }
         }
     }
 

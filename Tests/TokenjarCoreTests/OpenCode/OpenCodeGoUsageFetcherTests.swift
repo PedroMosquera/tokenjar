@@ -125,6 +125,25 @@ struct OpenCodeGoUsageFetcherTests {
         #expect(transport.bearerKeys == ["sk-stale", "sk-fresh"])
     }
 
+    /// The login expires an hour after the test's clock, so it counts as live only when the check reads that clock.
+    @Test func expiredKeyFallsThroughToOpencodesOwnLoginLast() async throws {
+        let transport = OpenCodeKeyedTransport([
+            "sk-stale": HTTPResponse(status: 401, body: Data(#"{"error":{"type":"authentication_error","code":"api_key_expired"}}"#.utf8)),
+            "oc-access": HTTPResponse(status: 200, body: try OpenCodeFixtures.data("go-usage.json")),
+        ])
+        let home = TemporaryDirectory()
+        _ = try home.write(#"{"opencode-go":{"type":"api","key":"sk-stale"}}"#, to: ".local/share/opencode/auth.json")
+        let db = try OpenCodeFixtureDatabase(at: home.url.appending(path: ".local/share/opencode/opencode.db"))
+        try db.createCredentialTable()
+        let expires = Int64((now.timeIntervalSince1970 + 3_600) * 1_000)
+        try db.insertCredential("opencode", value: #"{"type":"oauth","access":"oc-access","refresh":"placeholder","expires":\#(expires)}"#)
+        db.close()
+        let context = FetchContext(http: HTTPClient(transport: transport), paths: AppPaths(home: home.url), now: { [now] in now })
+        let s = try await OpenCodeGoUsageFetcher(environment: [:]).fetch(account, context: context)
+        #expect(s.windows.count == 3)
+        #expect(transport.bearerKeys == ["sk-stale", "oc-access"])
+    }
+
     @Test func everyKeyRejectedIsUnauthorized() async throws {
         let transport = OpenCodeKeyedTransport([:])
         let home = TemporaryDirectory()

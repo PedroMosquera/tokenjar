@@ -24,7 +24,7 @@ I built it because I did not want a third-party app handling my AI logins. Token
 - **Is the plan paying for itself?** An API value row prices your usage at API list rates and compares it with the plan, such as "3.9x plan".
 - **Spend limits.** Seats billed per use show money spent against the monthly limit, with an optional daily budget.
 - **A dashboard** with limits over time, API-equivalent cost by model, project or account, and a 12-month activity calendar.
-- **Private by design.** No telemetry, no OAuth tokens read, no third-party service holding your logins.
+- **Private by design.** No telemetry, no OAuth tokens stored or refreshed, no third-party service holding your logins.
 
 ## Supported providers
 
@@ -123,7 +123,7 @@ Each account has its own page with its status, the fix when a check fails, and b
 
 ## Privacy
 
-Tokenjar never reads or refreshes an OAuth token: each CLI keeps and renews its own login. It has no telemetry, and it checks for updates only when you ask: Settings > About has a Check Now button, and an optional Automatic setting that asks GitHub once a day. It never imports browser cookies.
+Tokenjar never stores or refreshes an OAuth token: each CLI keeps and renews its own login. The one token it reads is opencode's own login, for the OpenCode Go request, when no API key works. It has no telemetry, and it checks for updates only when you ask: Settings > About has a Check Now button, and an optional Automatic setting that asks GitHub once a day. It never imports browser cookies.
 
 The app sends only these requests itself, and a test fails if another endpoint is added:
 

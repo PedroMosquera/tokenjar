@@ -20,7 +20,8 @@ public struct FetchContext: Sendable {
     }
 }
 
-/// Produces the current limits for one account. Implementations must not read or refresh OAuth tokens,
+/// Produces the current limits for one account. Implementations must not store or refresh OAuth tokens, nor read one
+/// other than opencode's own login (OpenCodeGoUsageFetcher),
 /// must not touch the Keychain, and must not send any request that changes account state.
 public protocol UsageFetcher: Sendable {
     func fetch(_ account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot

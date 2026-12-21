@@ -39,7 +39,7 @@ struct AboutSettingsPane: View {
         Item(what: "Devin.app, Windsurf.app and their Application Support folders", why: "Only whether one exists, in /Applications or ~/Applications, at launch and when you click Import from CodexBar, to offer a Devin account. Never opened."),
         Item(what: "Cursor.app, Grok Build.app and their Application Support folders", why: "Only whether one exists, at launch and when you click Import from CodexBar, to offer a Grok Build account. Never opened: the folder holds its login."),
         Item(what: "~/.local/share/opencode/auth.json", why: "The opencode-go or opencode API key, or the entry the account names, for the OpenCode Go request below. At launch and on Import from CodexBar, only which entries exist. Or $XDG_DATA_HOME/opencode, or the account's profile folder."),
-        Item(what: "~/.local/share/opencode/opencode.db", why: "Read-only: cost and token counts per model. On opencode 2.x, which writes no auth.json, also the opencode-go or opencode API key from its credential table; at launch and on Import from CodexBar, only which logins exist and whether each is a key. Same folder as auth.json."),
+        Item(what: "~/.local/share/opencode/opencode.db", why: "Read-only: cost and token counts per model. On opencode 2.x, which writes no auth.json, also the opencode-go or opencode API key from its credential table, and, after every key, the access token of opencode's own login, never kept or refreshed; at launch and on Import from CodexBar, only which logins exist, whether each is a key, and when that login expires. Same folder as auth.json."),
         Item(what: "~/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl", why: "Read-only: token counts, model ids and timestamps from Antigravity CLI transcripts. Prompt, thinking, reply and tool-call fields are never decoded."),
         Item(what: "~/.config/higgsfield", why: "Only whether the folder exists, to hide a Higgsfield account on a Mac without its login. Never opened: it holds that login."),
         Item(what: "~/.kimi-code/sessions/*/*/agents/*/wire.jsonl", why: "Read-only: token counts per model from Kimi Code's session logs. Each session's state.json is read for its working folder only, never its title or prompt. Or $KIMI_CODE_HOME, given as the account's profile folder."),
@@ -93,7 +93,7 @@ struct AboutSettingsPane: View {
             itemSection("Writes", writes)
 
             Section("Never") {
-                Text("Reads, stores or refreshes an OAuth token.")
+                Text("Stores or refreshes an OAuth token, or reads one other than opencode's own login.")
                 Text("Reads or writes the Keychain.")
                 Text("Stores prompts, responses, emails or account ids.")
                 Text("Sends anything that spends credits or starts a model turn.")
