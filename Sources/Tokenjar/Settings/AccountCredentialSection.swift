@@ -1,7 +1,7 @@
 import SwiftUI
 import TokenjarCore
 
-/// Where an OpenCode Go account's API key comes from: the auth.json opencode's own login writes. Tokenjar stores no key.
+/// Where an OpenCode Go account's key comes from: opencode's auth.json or opencode.db, else its login token (see OpenCodeLocalData.apiKeys). Tokenjar stores none.
 struct AccountCredentialSection: View {
     @Environment(AppModel.self) private var model
     var account: AccountConfig
