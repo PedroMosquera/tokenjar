@@ -10,6 +10,9 @@ struct AccountDetailView: View {
 
     @SettingsState private var dashboardError = false
     @SettingsState private var signInFailed = false
+    /// The account handed to Terminal to sign in. It is checked again each time Tokenjar comes back to the front
+    /// until a check stops failing on the login, since the CLI's login finishes outside the app.
+    @SettingsState private var awaitingSignInID: String?
 
     var body: some View {
         Form {
@@ -72,6 +75,9 @@ struct AccountDetailView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            recheckAfterSignIn()
+        }
         .alert("Couldn't open Terminal", isPresented: $signInFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -416,8 +422,24 @@ struct AccountDetailView: View {
     private func openSignIn(_ command: String) {
         do {
             try TerminalLauncher.signIn(command: command, account: account)
+            awaitingSignInID = account.id
         } catch {
             signInFailed = true
+        }
+    }
+
+    private func recheckAfterSignIn() {
+        guard let id = awaitingSignInID else { return }
+        guard id == account.id else {
+            awaitingSignInID = nil
+            return
+        }
+        let account = account
+        Task {
+            await model.refresh(accountID: id)?.value
+            if !SignInRecheck.stillWaiting(after: model.status(for: account).error), awaitingSignInID == id {
+                awaitingSignInID = nil
+            }
         }
     }
 
@@ -635,6 +657,17 @@ enum AgySignInRow: Equatable {
 enum PlanLogin {
     static func applies(snapshot: UsageSnapshot?) -> Bool {
         snapshot?.billing != .payAsYouGo
+    }
+}
+
+/// After Sign In in Terminal: whether the check that just ran still says the login is missing, so the next return to
+/// Tokenjar should check again. Any other result ends the wait.
+enum SignInRecheck {
+    static func stillWaiting(after error: FetchError?) -> Bool {
+        switch error {
+        case .notSignedIn, .unauthorized: true
+        default: false
+        }
     }
 }
 
