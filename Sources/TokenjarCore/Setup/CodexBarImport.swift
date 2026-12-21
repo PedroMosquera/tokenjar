@@ -133,6 +133,8 @@ public enum CodexBarImport {
         case "copilot": .copilot
         case "devin", "windsurf": .devin
         case "cursor": .cursor
+        case "kimi": .kimi
+        case "higgsfield": .higgsfield
         default: nil
         }
     }

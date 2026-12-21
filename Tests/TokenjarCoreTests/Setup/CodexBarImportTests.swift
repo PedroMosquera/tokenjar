@@ -103,6 +103,15 @@ struct CodexBarImportTests {
         #expect(CodexBarImport.providerID("cursor") == .cursor)
     }
 
+    /// CodexBar's "kimi" is Kimi Code (CLI `kimi`); "moonshot" is the Kimi API and "grok" is xAI's Grok, neither of them
+    /// a Tokenjar provider. Its "cursor" is already Grok Build.
+    @Test func kimiCodeAndHiggsfieldMapAndTheirLookalikesDoNot() {
+        #expect(CodexBarImport.providerID("kimi") == .kimi)
+        #expect(CodexBarImport.providerID("higgsfield") == .higgsfield)
+        #expect(CodexBarImport.providerID("moonshot") == nil)
+        #expect(CodexBarImport.providerID("grok") == nil)
+    }
+
     @Test func devinIsOneLoginPerMac() {
         let config = AppConfig(accounts: [AccountConfig(id: "windsurf", provider: .devin, label: "Windsurf", showInMenuBar: false)])
         let applied = apply(CodexBarImportPreview(enabledProviders: []), to: config, discovered: [AccountConfig(id: "devin", provider: .devin, label: "Devin")])
