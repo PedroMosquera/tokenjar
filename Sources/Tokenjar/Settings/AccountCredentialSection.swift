@@ -26,7 +26,7 @@ struct AccountCredentialSection: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(line.shown)
-                    Text("Runs opencode's own login in Terminal. Tokenjar reads the key it saves.")
+                    Text("Runs opencode's own login in Terminal. Tokenjar reads the key or login it saves.")
                 }
                 HStack {
                     Spacer()
