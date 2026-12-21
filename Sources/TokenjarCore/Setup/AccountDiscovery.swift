@@ -30,7 +30,7 @@ public enum AccountDiscovery {
             accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go"))
         } else if entries.contains("opencode") {
             accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go", credential: .file(path: authPath, key: "opencode")))
-        } else if databaseKeys.contains("opencode") {
+        } else if databaseKeys.contains("opencode") || OpenCodeLocalData.signedInToOpenCode(dataDirectory: dataDirectory) {
             accounts.append(AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go"))
         }
         if entries.contains("opencode") || OpenCodeLocalData.credentialNames(dataDirectory: dataDirectory).contains("opencode") {
@@ -89,8 +89,9 @@ public enum AccountDiscovery {
             if FileManager.default.fileExists(atPath: location.path) { return true }
             // opencode 2.x has no auth.json; its own file is the only one whose logins the database can stand in for.
             guard location.standardizedFileURL == openCodeAuthFile(paths: paths, environment: environment).standardizedFileURL else { return false }
-            return !OpenCodeLocalData.keyCredentialNames(dataDirectory: location.deletingLastPathComponent())
-                .isDisjoint(with: OpenCodeLocalData.defaultAuthEntries)
+            let dataDirectory = location.deletingLastPathComponent()
+            return !OpenCodeLocalData.keyCredentialNames(dataDirectory: dataDirectory).isDisjoint(with: OpenCodeLocalData.defaultAuthEntries)
+                || OpenCodeLocalData.signedInToOpenCode(dataDirectory: dataDirectory)
         case .opencodeZen, .antigravity, .devin, .cursor: return FileManager.default.fileExists(atPath: location.path)
         }
     }

@@ -18,7 +18,7 @@ public struct OpenCodeGoUsageFetcher: UsageFetcher {
 
     public func fetch(_ account: AccountConfig, context: FetchContext) async throws -> UsageSnapshot {
         let dataDirectory = OpenCodeLocalData.dataDirectory(for: account, paths: context.paths, environment: environment)
-        let keys = OpenCodeLocalData.apiKeys(for: account, paths: context.paths, dataDirectory: dataDirectory)
+        let keys = OpenCodeLocalData.apiKeys(for: account, paths: context.paths, dataDirectory: dataDirectory, now: context.now())
         guard !keys.isEmpty else { throw FetchError.notSignedIn }
         // A rejected key is not the end while another one is on this Mac. If the rest answer "no plan", the rejection
         // is what the user needs to hear: the key that matters expired and the leftover one is some other login.

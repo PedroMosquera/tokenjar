@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where opencode keeps its files on this Mac, and how the Go API key is found among them.
+/// Where opencode keeps its files on this Mac, and how the Go key or login token is found among them.
 enum OpenCodeLocalData {
     /// `account.profileDir` when set, else `$XDG_DATA_HOME/opencode`, else `~/.local/share/opencode`.
     static func dataDirectory(for account: AccountConfig, paths: AppPaths, environment: [String: String]) -> URL {
@@ -24,22 +24,26 @@ enum OpenCodeLocalData {
 
     /// Every key worth trying, best first, without repeats: opencode 1.x keeps logins in auth.json and 2.x in opencode.db,
     /// so a Mac can hold a stale key in one and the live one in the other. A `.file` credential joins the database only
-    /// when the file is opencode's own auth.json, since another file is another login.
-    static func apiKeys(for account: AccountConfig, paths: AppPaths, dataDirectory: URL) -> [String] {
+    /// when the file is opencode's own auth.json, since another file is another login. Last comes the access token of a
+    /// live `opencode auth login`, which opencode 2.5 stores as OAuth and no longer as a key.
+    static func apiKeys(for account: AccountConfig, paths: AppPaths, dataDirectory: URL, now: Date = Date()) -> [String] {
         let authFile = dataDirectory.appending(path: "auth.json")
+        let database = databaseFile(in: dataDirectory)
         var candidates: [String?] = []
         switch account.credential {
         case .file(let path, let entry):
             let file = paths.expand(path)
             candidates.append(apiKey(inAuthFile: file, entries: [entry]))
             if file.standardizedFileURL.path == authFile.standardizedFileURL.path {
-                candidates.append(apiKey(inDatabase: databaseFile(in: dataDirectory), entry: entry))
+                candidates.append(apiKey(inDatabase: database, entry: entry))
+                candidates.append(openCodeAccessToken(inDatabase: database, now: now))
             }
         case nil:
             for entry in defaultAuthEntries {
                 candidates.append(apiKey(inAuthFile: authFile, entries: [entry]))
-                candidates.append(apiKey(inDatabase: databaseFile(in: dataDirectory), entry: entry))
+                candidates.append(apiKey(inDatabase: database, entry: entry))
             }
+            candidates.append(openCodeAccessToken(inDatabase: database, now: now))
         }
         var seen = Set<String>()
         return candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -69,8 +73,34 @@ enum OpenCodeLocalData {
         return names
     }
 
+    /// Whether `apiKeys` has a live `opencode auth login` to fall back on. Reads the expiry, never the token.
+    static func signedInToOpenCode(dataDirectory: URL, now: Date = Date()) -> Bool {
+        var found = false
+        queryOpenCodeLogin(inDatabase: databaseFile(in: dataDirectory), column: "1", now: now) { _ in found = true }
+        return found
+    }
+
+    /// The access token of the newest active, unexpired opencode OAuth login. Read-only: opencode refreshes it whenever it
+    /// runs, and an expired one counts as no login. Other providers' OAuth logins, such as "openai", are never selected.
+    private static func openCodeAccessToken(inDatabase url: URL, now: Date) -> String? {
+        var token: String?
+        queryOpenCodeLogin(inDatabase: url, column: "json_extract(value, '$.access')", now: now) { token = $0.text(0) }
+        return token
+    }
+
+    private static func queryOpenCodeLogin(inDatabase url: URL, column: String, now: Date, row: (ReadOnlySQLite.Row) -> Void) {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let db = try? ReadOnlySQLite(url: url), (try? db.tableExists("credential")) == true else { return }
+        try? db.query("""
+            SELECT \(column) FROM credential
+            WHERE integration_id = 'opencode' AND active = 1 AND json_valid(value) AND json_extract(value, '$.type') = 'oauth'
+              AND json_extract(value, '$.expires') > ?1
+            ORDER BY time_updated DESC LIMIT 1
+            """, [.int(Int64(now.timeIntervalSince1970 * 1_000))]) { row($0) }
+    }
+
     /// The secret of the newest active API-key or well-known login of that name. The type filter and the extraction run in
-    /// SQL, so an OAuth login's tokens never reach this process.
+    /// SQL, so this query never reads an OAuth login's tokens.
     private static func apiKey(inDatabase url: URL, entry: String) -> String? {
         guard FileManager.default.fileExists(atPath: url.path),
               let db = try? ReadOnlySQLite(url: url), (try? db.tableExists("credential")) == true else { return nil }

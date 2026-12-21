@@ -175,6 +175,15 @@ struct AccountDiscoveryTests {
         #expect(try discover(home).map(\.id) == ["opencode-zen"])
     }
 
+    @Test func opencodeTwoLiveOAuthLoginAddsGoReadFromTheDatabaseAndZen() throws {
+        let home = TempHome()
+        try writeOpenCodeDatabase(home, [("opencode", #"{"type":"oauth","access":"REDACTED","refresh":"REDACTED","expires":4102444800000}"#)])
+        let implicit = AccountConfig(id: "opencode-go", provider: .opencodeGo, label: "Go")
+        #expect(try discover(home).first == implicit)
+        #expect(try discover(home).map(\.id) == ["opencode-go", "opencode-zen"])
+        #expect(AccountDiscovery.isAvailable(implicit, paths: AppPaths(home: home.url), environment: [:]))
+    }
+
     @Test func aGoLoginInAuthJSONKeepsItsFileCredentialEvenWhenTheDatabaseHasOne() throws {
         let home = TempHome()
         try home.write(".local/share/opencode/auth.json", #"{"opencode-go":{"type":"api","key":"REDACTED"}}"#)

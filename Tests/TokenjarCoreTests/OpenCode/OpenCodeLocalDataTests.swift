@@ -149,6 +149,46 @@ struct OpenCodeLocalDataTests {
         #expect(OpenCodeLocalData.keyCredentialNames(dataDirectory: dir.url) == ["opencode-go"])
     }
 
+    // MARK: opencode 2.5's `auth login` is an OAuth login, read only as a last resort
+
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func login(access: String = "oc-access", expiresIn: TimeInterval = 3_600) -> String {
+        let expires = Int64((Self.now.timeIntervalSince1970 + expiresIn) * 1_000)
+        return #"{"type":"oauth","methodID":"device","access":"\#(access)","refresh":"placeholder-refresh","expires":\#(expires)}"#
+    }
+
+    private func keys(_ account: AccountConfig, in dir: TemporaryDirectory, now: Date) -> [String] {
+        OpenCodeLocalData.apiKeys(for: account, paths: AppPaths(home: dir.url), dataDirectory: dir.url, now: now)
+    }
+
+    @Test func opencodeLoginIsTriedAfterEveryKey() throws {
+        let dir = TemporaryDirectory()
+        _ = try dir.write(#"{"opencode-go":{"type":"api","key":"sk-expired"}}"#, to: "auth.json")
+        try database(in: dir) { try $0.insertCredential("opencode", value: login(), updated: 9) }
+        #expect(keys(account(nil), in: dir, now: Self.now) == ["sk-expired", "oc-access"])
+        let file = dir.url.appending(path: "auth.json").path
+        #expect(keys(account(.file(path: file, key: "opencode-go")), in: dir, now: Self.now) == ["sk-expired", "oc-access"])
+        #expect(OpenCodeLocalData.signedInToOpenCode(dataDirectory: dir.url, now: Self.now))
+    }
+
+    @Test func expiredOrOtherProvidersLoginsAreNeverUsed() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) {
+            try $0.insertCredential("opencode", value: login(access: "oc-expired", expiresIn: -60))
+            try $0.insertCredential("openai", value: login(access: "openai-access"), updated: 2)
+        }
+        #expect(keys(account(nil), in: dir, now: Self.now) == [])
+        #expect(!OpenCodeLocalData.signedInToOpenCode(dataDirectory: dir.url, now: Self.now))
+    }
+
+    @Test func aFileCredentialElsewhereNeverReadsTheOpenCodeLogin() throws {
+        let dir = TemporaryDirectory()
+        try database(in: dir) { try $0.insertCredential("opencode", value: login()) }
+        let custom = try dir.write(#"{"work":{"type":"api","key":"sk-work"}}"#, to: "other/keys.json")
+        #expect(keys(account(.file(path: custom.path, key: "work")), in: dir, now: Self.now) == ["sk-work"])
+    }
+
     @Test func aDatabaseWithoutACredentialTableIsNotSignedIn() throws {
         let dir = TemporaryDirectory()
         let db = try OpenCodeFixtureDatabase(at: dir.url.appending(path: "opencode.db"))
