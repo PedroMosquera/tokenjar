@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, Sta
     private var menuRefocus: NSRunningApplication?
     private var closingPress = StatusItemClick.ClosingPress()
     private var pressMonitor: Any?
+    private var outsideClicks = OutsideClickWatch()
     var popoverFrameObservers: [NSObjectProtocol] = [] {
         didSet { oldValue.forEach(NotificationCenter.default.removeObserver) }
     }
@@ -284,6 +285,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, Sta
 
     func popoverDidShow(_ notification: Notification) {
         logPopoverGeometry(opening: true)
+        outsideClicks.start { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.popover.isShown else { return }
+                Self.popoverLog.debug("closing on a press outside the app")
+                self.popover.performClose(nil)
+            }
+        }
         guard let window = popover.contentViewController?.view.window else { return }
         popoverFrameObservers = [NSWindow.didMoveNotification, NSWindow.didResizeNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
@@ -300,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, Sta
 
     func popoverDidClose(_ notification: Notification) {
         model.isPopoverShown = false
+        outsideClicks.stop()
         popoverFrameObservers = []
         // Only a window the popover opened keeps the keyboard; one already open behind the user's app does not.
         let keepsFocus = popoverOpenedWindow || quitConfirmation.isAsking
