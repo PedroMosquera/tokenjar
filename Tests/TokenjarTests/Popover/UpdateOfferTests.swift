@@ -140,6 +140,47 @@ struct UpdateOfferTests {
         #expect(model.updater?.autoInstall == false)
     }
 
+    @Test func goingBackToManualBeforeTheToolsCheckReturnsLeavesInstallsOff() async {
+        let model = preview(MemoryDefaults())
+        let enabling = model.acceptUpdateOffer(.installs)
+        model.pickUpdateMode(.manual)
+        await enabling?.value
+        #expect(model.updates?.mode == .manual)
+        #expect(model.updater?.autoInstall == false)
+    }
+
+    @Test func installsAreOnBeforeTheFirstCheckRuns() async throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.writeConfig(AppConfig(accounts: []))
+        let model = AppModel(paths: home.paths, network: FakeNetworkStatus())
+        model.loadState()
+        let defaults = MemoryDefaults()
+        let updater = updater(defaults)
+        model.updater = updater
+        var onAtCheck: Bool?
+        model.updates = UpdateChecker(defaults: defaults, installed: AppVersion("0.3.0"), fetch: {
+            await MainActor.run { onAtCheck = updater.autoInstall }
+            return UpdateFetcher.releaseInfo(for: AppVersion("0.3.0")!)!
+        })
+        await model.acceptUpdateOffer(.installs)?.value
+        #expect(onAtCheck == true)
+    }
+
+    @Test(arguments: [UpdateCheckMode.manual, .automatic])
+    func pickingAModeInSettingsAsksForBannersOnlyOnAutomatic(mode: UpdateCheckMode) async throws {
+        let home = try ModelHome()
+        defer { home.remove() }
+        try home.writeConfig(AppConfig(accounts: []))
+        let model = AppModel(paths: home.paths, network: FakeNetworkStatus())
+        model.loadState()
+        model.updates = checker(MemoryDefaults())
+        model.notifications = NotificationManager()
+        await model.pickUpdateMode(mode)?.value
+        for _ in 0..<20 where model.notificationPermission == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.notificationPermission == (mode == .automatic ? .unavailable : nil))
+    }
+
     @Test func nothingIsOfferedWithoutAVersionAnAccountOrReadableSettings() {
         let unversioned = preview(MemoryDefaults())
         unversioned.updates = checker(MemoryDefaults(), installed: nil)

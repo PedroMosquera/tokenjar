@@ -38,7 +38,7 @@ extension AppModel {
         return Task {
             if shown == .installs, let updater {
                 await updater.refreshPrerequisites().value
-                if updater.blocker == nil { updater.autoInstall = true }
+                if updater.blocker == nil, updates?.mode == .automatic { updater.autoInstall = true }
             }
             // After the setting, so a version this first check finds can already install itself.
             await checkForUpdatesIfDue()?.value
