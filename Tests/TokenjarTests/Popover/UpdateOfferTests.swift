@@ -21,10 +21,12 @@ struct UpdateOfferTests {
         UpdateChecker(defaults: defaults, installed: installed, fetch: { try await asks.fetch() })
     }
 
-    private func updater(_ defaults: MemoryDefaults, writable: Bool = true, tools: Bool = true) -> Updater {
+    private func updater(
+        _ defaults: MemoryDefaults, writable: Bool = true, folderWritable: ((String) -> Bool)? = nil, tools: Bool = true
+    ) -> Updater {
         Updater(
             defaults: defaults, installed: AppVersion("0.3.0"), appBundle: "/Users/jdoe/Applications/Tokenjar.app", paths: .preview,
-            temporaryDirectory: nil, fileExists: { _ in false }, folderWritable: { _ in writable }, kegVersion: { _ in nil },
+            temporaryDirectory: nil, fileExists: { _ in false }, folderWritable: folderWritable ?? { _ in writable }, kegVersion: { _ in nil },
             runner: FakeUpdateRunner(), toolsInstalled: { tools }, swiftVersion: { nil }
         )
     }
@@ -58,7 +60,7 @@ struct UpdateOfferTests {
         #expect(preview(defaults).updateOffer == nil)
     }
 
-    @Test func enableTurnsOnBothSettingsAndChecksOnce() async throws {
+    @Test func enableTurnsOnBothSettingsAsksForBannersAndChecksOnce() async throws {
         let home = try ModelHome()
         defer { home.remove() }
         try home.writeConfig(AppConfig(accounts: []))
@@ -67,28 +69,41 @@ struct UpdateOfferTests {
         let defaults = MemoryDefaults(), asks = Asks()
         model.updates = checker(defaults, asks: asks)
         model.updater = updater(defaults)
+        model.notifications = NotificationManager()
+        #expect(model.notificationPermission == nil)
 
-        await model.acceptUpdateOffer()?.value
+        await model.acceptUpdateOffer(.installs)?.value
+        for _ in 0..<200 where model.notificationPermission == nil { try await Task.sleep(for: .milliseconds(10)) }
+
+        // Outside an app bundle the manager answers without asking macOS.
+        #expect(model.notificationPermission == .unavailable)
 
         #expect(model.updates?.mode == .automatic)
         #expect(model.updater?.autoInstall == true)
         #expect(asks.total == 1)
-        #expect(model.updateOffer == nil)
     }
 
-    @Test func showingTheCardSendsNothing() {
+    @Test func showingTheCardChecksForDeveloperToolsAndSendsNothing() async throws {
         let asks = Asks(), defaults = MemoryDefaults()
         let model = preview(defaults)
         model.updates = checker(defaults, asks: asks)
+        model.updater = updater(defaults, tools: false)
         #expect(model.updateOffer == .installs)
+
+        let controller = NSHostingController(rootView: PopoverView().environment(model))
+        controller.view.layoutSubtreeIfNeeded()
+        // The card's own check for the developer tools has run once the offer changes, so anything else it starts has too.
+        for _ in 0..<200 where model.updateOffer != .notices { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.updateOffer == .notices)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(asks.total == 0)
         #expect(defaults.object(forKey: UpdateChecker.modeKey) == nil)
     }
 
-    @Test func aCopyThatCannotReplaceItselfIsOfferedNoticesOnly() {
+    @Test func aCopyThatCannotReplaceItselfIsOfferedNoticesOnly() async {
         let model = preview(MemoryDefaults(), writable: false)
         #expect(model.updateOffer == .notices)
-        model.acceptUpdateOffer()
+        await model.acceptUpdateOffer(.notices)?.value
         #expect(model.updates?.mode == .automatic)
         #expect(model.updater?.autoInstall == false)
     }
@@ -100,6 +115,29 @@ struct UpdateOfferTests {
         model.updater = blocked
         await blocked.refreshPrerequisites().value
         #expect(model.updateOffer == .notices)
+    }
+
+    /// Enable can be clicked before the card's check for the developer tools is back.
+    @Test func enableLeavesInstallsOffWhenTheToolsTurnOutMissing() async {
+        let defaults = MemoryDefaults()
+        let model = preview(defaults)
+        model.updater = updater(defaults, tools: false)
+        #expect(model.updateOffer == .installs)
+        await model.acceptUpdateOffer(.installs)?.value
+        #expect(model.updates?.mode == .automatic)
+        #expect(model.updater?.autoInstall == false)
+    }
+
+    @Test func enableOnTheNoticesCardNeverTurnsOnInstalls() async {
+        let defaults = MemoryDefaults()
+        let model = preview(defaults)
+        var writable = false
+        model.updater = updater(defaults, folderWritable: { _ in writable })
+        #expect(model.updateOffer == .notices)
+        writable = true
+        await model.acceptUpdateOffer(.notices)?.value
+        #expect(model.updates?.mode == .automatic)
+        #expect(model.updater?.autoInstall == false)
     }
 
     @Test func nothingIsOfferedWithoutAVersionAnAccountOrReadableSettings() {

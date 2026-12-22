@@ -29,11 +29,20 @@ extension AppModel {
         return canInstallUpdates ? .installs : .notices
     }
 
-    /// Turns on Automatic, and automatic installs where this copy can replace itself. Shows macOS's notification prompt.
+    /// Turns on Automatic, and automatic installs only if `shown` offered them and this copy can still replace itself
+    /// once the Command Line Tools are checked. Shows macOS's notification prompt.
     @discardableResult
-    func acceptUpdateOffer() -> Task<Void, Never>? {
-        if canInstallUpdates { updater?.autoInstall = true }
-        return pickUpdateMode(.automatic)
+    func acceptUpdateOffer(_ shown: UpdateOffer) -> Task<Void, Never>? {
+        updates?.mode = .automatic
+        requestNotificationPermission(prominent: true)
+        return Task {
+            if shown == .installs, let updater {
+                await updater.refreshPrerequisites().value
+                if updater.blocker == nil { updater.autoInstall = true }
+            }
+            // After the setting, so a version this first check finds can already install itself.
+            await checkForUpdatesIfDue()?.value
+        }
     }
 
     func declineUpdateOffer() { pickUpdateMode(.manual) }
@@ -66,7 +75,7 @@ struct UpdateOfferCard: View {
             HStack(spacing: 6) {
                 Spacer()
                 Button("Not Now") { model.declineUpdateOffer() }
-                Button("Enable") { model.acceptUpdateOffer() }
+                Button("Enable") { model.acceptUpdateOffer(offer) }
                     .buttonStyle(.borderedProminent)
             }
             .controlSize(.small)
