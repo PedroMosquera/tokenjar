@@ -137,13 +137,7 @@ struct AboutSettingsPane: View {
         Section("Updates") {
             Picker(selection: Binding(
                 get: { updates.mode },
-                set: { mode in
-                    updates.mode = mode
-                    if mode == .automatic {
-                        model.requestNotificationPermission(prominent: true)
-                        model.checkForUpdatesIfDue()
-                    }
-                }
+                set: { model.pickUpdateMode($0) }
             )) {
                 Text("Manual").tag(UpdateCheckMode.manual)
                 Text("Automatic").tag(UpdateCheckMode.automatic)

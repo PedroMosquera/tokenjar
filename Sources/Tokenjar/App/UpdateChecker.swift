@@ -29,8 +29,14 @@ final class UpdateChecker {
     private(set) var status: UpdateStatus
 
     var mode: UpdateCheckMode {
-        didSet { defaults.set(mode.rawValue, forKey: Self.modeKey) }
+        didSet {
+            defaults.set(mode.rawValue, forKey: Self.modeKey)
+            hasPickedMode = true
+        }
     }
+
+    /// False until a mode is picked for the first time, Manual included, in Settings or on the popover's card.
+    private(set) var hasPickedMode: Bool
 
     /// When the latest attempt started, successful or not.
     var lastCheck: Date? { defaults.object(forKey: Self.lastCheckKey) as? Date }
@@ -52,6 +58,7 @@ final class UpdateChecker {
         self.installed = installed
         self.clock = clock
         self.fetch = fetch
+        hasPickedMode = defaults.object(forKey: Self.modeKey) != nil
         mode = (defaults.object(forKey: Self.modeKey) as? String).flatMap(UpdateCheckMode.init(rawValue:)) ?? .manual
         if let installed, let latest = Self.version(defaults, Self.latestVersionKey), latest > installed,
            let release = UpdateFetcher.releaseInfo(for: latest) {
