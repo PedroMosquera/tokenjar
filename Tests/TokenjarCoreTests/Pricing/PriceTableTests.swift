@@ -220,9 +220,12 @@ struct PriceTableTests {
         let file = try PriceFile.decode(Data(contentsOf: Self.bundled))
         let published: [String: Double] = [
             "claude-fable-5-2": 0.025, "claude-fable-5-2+fast": 0.025, "claude-fable-5-1": 0.025,
+            "claude-opus-5-6": 0.05, "claude-opus-5-6+fast": 0.05, "claude-sonnet-5-6": 0.05,
             "claude-opus-5-5": 0.05, "claude-opus-5-5+fast": 0.05, "claude-sonnet-5-5": 0.05,
             "gpt-6.3-astra": 0.05, "gpt-6.2-sol": 0.05, "gpt-6.1-sol": 0.05, "gpt-5.5-pro": 1,
+            "gpt-6.2-astra": 0.05, "gpt-6.1-terra": 0.05,
             "gemini-4-neon": 0.05, "gemini-4-carbon": 0.05, "gemini-4-argon": 0.05, "gemini-4-hydrogen": 0.05,
+            "gemini-helium": 0.05, "kimi-k3.1-pro-highspeed": 0.05, "kimi-k3.2-flash": 0.02,
         ]
         for (id, price) in file.models {
             let expected = published[id] ?? 0.1
@@ -262,7 +265,7 @@ struct PriceTableTests {
     }
 
     /// Fast mode publishes its own input and output rates, and prompt caching multipliers apply on top of them.
-    @Test(arguments: [("claude-fable-5-2", 16.0, 80.0), ("claude-opus-5-5", 8.0, 40.0), ("claude-opus-5", 10.0, 50.0)])
+    @Test(arguments: [("claude-fable-5-2", 16.0, 80.0), ("claude-opus-5-6", 8.0, 40.0), ("claude-opus-5-5", 8.0, 40.0), ("claude-opus-5", 10.0, 50.0)])
     func bundledTablePricesFastModeAtItsPublishedRates(model: String, input: Double, output: Double) throws {
         let loaded = PriceTable.load(bundled: Self.bundled, override: nil)
         let standard = try #require(loaded.price(for: model))
@@ -295,20 +298,31 @@ struct PriceTableTests {
         ("gpt-6.3-astra", [8, 40, 0.4, 10, 10]),
         ("gpt-6.2-sol", [2, 10, 0.1, 2.5, 2.5]),
         ("gpt-6-luna", [0.1, 0.5, 0.01, 0.125, 0.125]),
-    ])
+        ("claude-opus-5-6", [4, 20, 0.2, 5, 8]),
+        ("claude-sonnet-5-6", [2, 10, 0.1, 2.5, 4]),
+        ("gpt-6.2-astra", [8, 40, 0.4, 10, 10]),
+        ("gpt-6.1-terra", [1, 5, 0.05, 1.25, 1.25]),
+        ("gpt-6-sol", [2, 10, 0.2, 2.5, 2.5]),
+        ("gpt-5.6-sol", [5, 30, 0.5, 6.25, 6.25]),
+        ("gpt-5.6-terra", [2, 12, 0.2, 2.5, 2.5]),
+        ("gpt-5.6-luna", [0.2, 1.2, 0.02, 0.25, 0.25]),
+    ] as [(String, [Double])])
     func bundledTablePricesNewerModelsAtTheirOwnRates(model: String, rates: [Double]) throws {
         let price = try #require(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model))
         #expect([price.input, price.output, price.cacheRead, price.cacheWrite5m, price.cacheWrite1h] == rates)
     }
 
-    /// Model ids listed in agy 1.5.31. The endings match the thinking levels on Google's model pages, which list one
+    /// Model ids `agy models` lists, plus the Claude 5.6 ids it does not list yet. The endings match the thinking levels on Google's model pages, which list one
     /// price per model with thinking tokens included.
     @Test(arguments: [
         ("gemini-4-neon", "low medium high xhigh", "3.0 15.0 0.15"),
         ("gemini-4-hydrogen", "low medium high xhigh", "1.5 7.5 0.075"),
+        ("gemini-helium", "low medium high xhigh", "1.5 7.5 0.075"),
         ("gemini-4-carbon", "low medium high", "4.0 20.0 0.2"),
         ("gemini-4-argon", "low medium high", "4.0 20.0 0.2"),
         ("gemini-3.8-flash", "low medium high", "0.75 3.75 0.075"),
+        ("claude-opus-5-6", "low medium high max", "4.0 20.0 0.2"),
+        ("claude-sonnet-5-6", "low medium high max", "2.0 10.0 0.1"),
         ("claude-opus-5-5", "low medium high max", "4.0 20.0 0.2"),
         ("claude-sonnet-5-5", "low medium high max", "2.0 10.0 0.1"),
     ])
@@ -319,9 +333,31 @@ struct PriceTableTests {
         }
     }
 
-    /// Model ids Claude Code and Codex wrote to their logs as of 2026-12-15.
+    /// Kimi Code logs its own short ids, and Moonshot's price page lists the API ids.
     @Test(arguments: [
-        "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+        ("k3.2-flash", "kimi-k3.2-flash", [0.3, 1.2, 0.006, 0.3, 0.6]),
+        ("k3.1-pro", "kimi-k3.1-pro", [2, 10, 0.2, 2, 4]),
+        ("k3.1-pro-highspeed", "kimi-k3.1-pro-highspeed", [4, 20, 0.2, 4, 8]),
+        ("k3", "kimi-k3", [3, 15, 0.3, 3, 6]),
+        ("k3-256k", "kimi-k3", [3, 15, 0.3, 3, 6]),
+    ] as [(String, String, [Double])])
+    func bundledTablePricesTheModelsKimiCodeOffers(logged: String, api: String, rates: [Double]) throws {
+        let table = PriceTable.load(bundled: Self.bundled, override: nil)
+        for id in [logged, api] {
+            let price = try #require(table.price(for: id), "\(id)")
+            #expect([price.input, price.output, price.cacheRead, price.cacheWrite5m, price.cacheWrite1h] == rates, "\(id)")
+        }
+    }
+
+    /// The `kimi-for-coding` ids name whatever model Kimi Code serves under them at the time, and the others have no published rate.
+    @Test(arguments: ["kimi-for-coding", "kimi-for-coding-highspeed", "codex-auto-review", "gpt-reserve", "gemini-pro-orchestrator"])
+    func bundledTableLeavesOutModelsWithoutOneRate(model: String) {
+        #expect(PriceTable.load(bundled: Self.bundled, override: nil).price(for: model) == nil)
+    }
+
+    /// Model ids Claude Code and Codex wrote to their logs as of 2026-12-22.
+    @Test(arguments: [
+        "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
         "claude-haiku-5-5", "claude-haiku-4-5-20251001", "gpt-5.5", "gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna",
     ])
     func bundledTablePricesModelsSeenLocally(model: String) {
