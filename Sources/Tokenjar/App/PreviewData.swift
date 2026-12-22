@@ -623,6 +623,19 @@ extension AppModel {
 }
 
 extension AppModel {
+    /// `preview` on a Mac that never picked an update mode, so the popover shows its card about updates.
+    static func previewUpdateOffer(now: Date = Date(timeIntervalSince1970: 1_791_660_000)) -> AppModel {
+        let model = preview(now: now)
+        let defaults = MemoryDefaults(), installed = AppVersion("0.6.0")
+        model.updates = UpdateChecker(defaults: defaults, installed: installed, fetch: { throw FetchError.timeout })
+        model.updater = Updater(
+            defaults: defaults, installed: installed, appBundle: "/Users/you/Applications/Tokenjar.app", paths: .preview,
+            temporaryDirectory: nil, fileExists: { _ in false }, folderWritable: { _ in true }, kegVersion: { _ in nil },
+            runner: ProcessUpdateRunner(), toolsInstalled: { true }, swiftVersion: { nil }
+        )
+        return model
+    }
+
     /// The Personal Claude card of `preview` alone, with its API value section open, for the README's API value image.
     static func previewAPIValue(now: Date = Date(timeIntervalSince1970: 1_791_660_000)) -> AppModel {
         let model = preview(now: now)

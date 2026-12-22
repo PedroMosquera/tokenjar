@@ -31,6 +31,11 @@ struct PopoverView: View {
                     .padding(.horizontal, Self.cardMargin)
                     .padding(.bottom, 10)
             }
+            if let offer = model.updateOffer {
+                UpdateOfferCard(offer: offer)
+                    .padding(.horizontal, Self.cardMargin)
+                    .padding(.bottom, 10)
+            }
             Divider()
                 .padding(.horizontal, Self.dividerInset)
             if model.popoverAccounts.isEmpty {

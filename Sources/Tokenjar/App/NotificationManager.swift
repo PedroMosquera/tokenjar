@@ -176,7 +176,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate, Upd
     }
 
     /// Posted by the first launch of the new version, once, whether or not update checks are Automatic: the click,
-    /// or the Install updates automatically checkbox, was the opt-in.
+    /// or the Install updates automatically setting, was the opt-in.
     func postUpdated(_ version: AppVersion) {
         guard let center else { return }
         center.add(UNNotificationRequest(identifier: "tokenjar|updated|\(version)", content: Self.updatedContent(version), trigger: nil))

@@ -56,6 +56,7 @@ private final class RenderSession {
         var apiValue: AppModel?
         /// One plan card with its limit split open.
         var limitSplit: AppModel?
+        var updateOffer: AppModel?
         var menuBar: [(name: String, state: MenuBarState)]
     }
 
@@ -121,6 +122,9 @@ private final class RenderSession {
             if let limitSplit = data.limitSplit {
                 renderPopover(limitSplit, screen: "popover-limit-split", appearance: appearance, suffix: suffix)
             }
+            if let updateOffer = data.updateOffer {
+                renderPopover(updateOffer, screen: "popover-update-offer", appearance: appearance, suffix: suffix)
+            }
             if let incident = data.incident {
                 renderPopover(incident, screen: "popover-incident", appearance: appearance, suffix: suffix)
                 renderSettings(incident, opening: nil, appearance: appearance, suffix: suffix) { _ in [Step(screen: "settings-general-status") {}] }
@@ -160,6 +164,7 @@ private final class RenderSession {
             model: model, states: states, empty: empty, configError: configError, short: short,
             offline: offline, noAnswer: noAnswer, partialOutage: partialOutage, settingsUnloaded: settingsUnloaded, limitHit: limitHit,
             incident: incident, allClearOutage: allClearOutage, spendLimit: spendLimit, apiValue: apiValue, limitSplit: limitSplit,
+            updateOffer: AppModel.previewUpdateOffer(),
             menuBar: [("preview", model.menuBarState), ("states", states.menuBarState)] + outageStrips + slots
         )
     }
