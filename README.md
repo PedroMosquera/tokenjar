@@ -242,7 +242,7 @@ No notifications: alerts only come from the installed app, not from `swift run` 
 
 ```sh
 make build          # debug build
-make test           # Swift Testing; run it with XDG_CONFIG_HOME unset
+make test           # Swift Testing, then the install script tests
 make app            # release build, bundled and signed as build/Tokenjar.app
 make readme-images  # redraw the screenshots in docs/images from preview data
 ```
