@@ -17,7 +17,7 @@ TEST_FLAGS := -Xswiftc -plugin-path -Xswiftc $(CLT)/usr/lib/swift/host/plugins/t
 	-Xlinker -F -Xlinker $(CLT)/Library/Developer/Frameworks \
 	-Xlinker -rpath -Xlinker $(CLT)/Library/Developer/Frameworks
 
-.PHONY: build release test app install run clean readme-images
+.PHONY: build release test check-fast app install run clean readme-images
 
 build:
 	swift build --scratch-path $(SCRATCH) $(LINK_SDK)
@@ -29,6 +29,10 @@ test:
 	swift test --scratch-path $(SCRATCH) $(TEST_FLAGS)
 	bash Tests/Scripts/install-swap-test.sh
 	bash Tests/Scripts/get-stage-test.sh
+
+# AppPaths honors XDG_CONFIG_HOME, so with it set some tests would write into the real config folder.
+check-fast:
+	env -u XDG_CONFIG_HOME $(MAKE) test
 
 app: release
 	SCRATCH=$(SCRATCH) ./Scripts/bundle.sh
