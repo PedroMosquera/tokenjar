@@ -25,14 +25,13 @@ build:
 release:
 	swift build -c release --scratch-path $(SCRATCH) $(SWIFT_FLAGS) $(LINK_SDK)
 
+# AppPaths honors XDG_CONFIG_HOME, so with it set some tests would write into the real config folder.
 test:
-	swift test --scratch-path $(SCRATCH) $(TEST_FLAGS)
+	env -u XDG_CONFIG_HOME swift test --scratch-path $(SCRATCH) $(TEST_FLAGS)
 	bash Tests/Scripts/install-swap-test.sh
 	bash Tests/Scripts/get-stage-test.sh
 
-# AppPaths honors XDG_CONFIG_HOME, so with it set some tests would write into the real config folder.
-check-fast:
-	env -u XDG_CONFIG_HOME $(MAKE) test
+check-fast: test
 
 app: release
 	SCRATCH=$(SCRATCH) ./Scripts/bundle.sh

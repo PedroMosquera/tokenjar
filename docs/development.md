@@ -7,8 +7,8 @@ Tokenjar builds with the Command Line Tools: Swift 6.2 or later, no Xcode and no
 | Target | What it does |
 |---|---|
 | `make build` | Debug build |
-| `make test` | Swift Testing under Command Line Tools (run it with `XDG_CONFIG_HOME` unset), then `Tests/Scripts/install-swap-test.sh` for `Scripts/install.sh` and `Tests/Scripts/get-stage-test.sh` for `Scripts/get.sh` |
-| `make check-fast` | `make test` with `XDG_CONFIG_HOME` unset: what to run before a review |
+| `make test` | Swift Testing under Command Line Tools, then `Tests/Scripts/install-swap-test.sh` for `Scripts/install.sh` and `Tests/Scripts/get-stage-test.sh` for `Scripts/get.sh` |
+| `make check-fast` | The same as `make test`, under the name coding agents look for: what to run before a review |
 | `make release` | Release build |
 | `make app` | Release build bundled and signed as `build/Tokenjar.app` |
 | `make install` | `make app`, then copy to `~/Applications` and launch |
@@ -21,7 +21,7 @@ Tokenjar builds with the Command Line Tools: Swift 6.2 or later, no Xcode and no
 
 There are two Swift Testing targets. `TokenjarCoreTests` runs the fetchers against recorded or hand-written fixtures, plus the scanners, the store, alerts, pricing, config and discovery. `TokenjarTests` covers the app module: the model with fake fetchers in a temporary home, the popover, the dashboard math, the menu bar and the Settings logic. [design.md](design.md#tests) names the tests that pin the privacy rules.
 
-`make test` passes the plugin and framework paths that Swift Testing needs under the Command Line Tools. Run it with `XDG_CONFIG_HOME` unset: `AppPaths` honors that variable, so some config tests would write into your real config folder. Tests never touch the real Keychain, notifications or login items.
+`make test` passes the plugin and framework paths that Swift Testing needs under the Command Line Tools. It also clears `XDG_CONFIG_HOME`: `AppPaths` honors that variable, so some config tests would write into your real config folder. Tests never touch the real Keychain, notifications or login items.
 
 ## Developer flags
 
