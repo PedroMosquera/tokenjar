@@ -25,7 +25,8 @@ public struct Pace: Equatable, Sendable {
         let length = Double(minutes) * 60
         let secondsToReset = resetsAt.timeIntervalSince(now)
         guard secondsToReset >= 0, secondsToReset <= length else { return nil }
-        let start = resetsAt.addingTimeInterval(-length)
+        let ownStart = resetsAt.addingTimeInterval(-length)
+        let start = max(ownStart, window.startedAt ?? ownStart)
         let week = window.isShort || workWeek.workingSeconds(from: start, to: resetsAt) <= 0 ? .everyDay : workWeek
         let elapsed = week.workingSeconds(from: start, to: now)
         let fraction = elapsed / week.workingSeconds(from: start, to: resetsAt)

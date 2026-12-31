@@ -36,6 +36,23 @@ struct PaceTests {
         #expect(!pace.runsOutBeforeReset)
     }
 
+    /// Cleared 2 days ago, 5 days into the week: 60 % in 2 days runs out before the 2 days left, and even pace is 50 %.
+    @Test func useClearedPartwayIsMeasuredFromWhenItWasCleared() throws {
+        var window = UsageWindow(id: "weekly", label: "Week", usedPercent: 60, windowMinutes: 10_080, resetsAt: now.addingTimeInterval(2 * 86_400))
+        #expect(try #require(Pace.compute(window, now: now)).runsOutBeforeReset == false)
+        window.startedAt = now.addingTimeInterval(-2 * 86_400)
+        let pace = try #require(Pace.compute(window, now: now))
+        #expect(abs(pace.expectedPercent - 50) < 0.001)
+        #expect(pace.runsOutBeforeReset)
+    }
+
+    @Test func aStartBeforeTheWindowsOwnIsIgnored() {
+        var window = UsageWindow(id: "weekly", label: "Week", usedPercent: 60, windowMinutes: 10_080, resetsAt: now.addingTimeInterval(2 * 86_400))
+        let own = Pace.compute(window, now: now)
+        window.startedAt = now.addingTimeInterval(-20 * 86_400)
+        #expect(Pace.compute(window, now: now) == own)
+    }
+
     @Test func hiddenEarlyInWindowAndWhenNotStarted() {
         let early = UsageWindow(id: "session", label: "5-hour", usedPercent: 10, windowMinutes: 300, resetsAt: now.addingTimeInterval(299 * 60))
         #expect(Pace.compute(early, now: now) == nil)

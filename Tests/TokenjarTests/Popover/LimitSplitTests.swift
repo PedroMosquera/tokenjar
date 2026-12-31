@@ -187,6 +187,13 @@ struct LimitSplitTests {
         #expect(LimitSplit.cycleStart(of: window("weekly", 15, resetsAt: at(7)), samples: samples, checkedAt: at(3)) == at(1))
     }
 
+    /// The split and the pace must cover the same use, also for a clear too small to count as an early reset alert.
+    @Test func aClearThePaceStartsAtStartsTheCycleToo() {
+        var week = window("weekly", 15, resetsAt: at(7))
+        week.startedAt = at(1)
+        #expect(LimitSplit.cycleStart(of: week, samples: [sample(1, 20, resetsAt: at(7)), sample(2, 0, resetsAt: at(7))], checkedAt: at(3)) == at(1))
+    }
+
     /// One odd answer, such as a zero or next week's reset time, is followed by the old numbers.
     @Test func aCheckThatBouncesBackStartsNoCycle() {
         for odd in [sample(2, 0, resetsAt: at(14)), sample(2, 0, resetsAt: at(7))] {

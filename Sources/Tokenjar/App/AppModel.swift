@@ -776,7 +776,7 @@ final class AppModel {
 
     private func apply(_ result: Result<UsageSnapshot, FetchError>, to account: AccountConfig) -> Applied {
         let current = clock()
-        let result = result.map { withMonthlyBudget($0, account: account, now: current) }
+        let result = result.map { withInPlaceResets(withMonthlyBudget($0, account: account, now: current)) }
         var modelTurn: ProbeLatch.CLI?, rateLimited = false
         if case .failure(let error) = result {
             modelTurn = ProbeLatch.CLI(modelTurn: error)
@@ -842,6 +842,22 @@ final class AppModel {
             return out
         }
         return MonthlyBudget.apply(account.monthlyBudget, spent: spent, currency: currency, to: snapshot, now: now)
+    }
+
+    /// Set on the snapshot, so every surface that computes a pace, `--status` included, agrees on where it starts.
+    private func withInPlaceResets(_ snapshot: UsageSnapshot) -> UsageSnapshot {
+        var out = snapshot
+        let last = statuses[snapshot.accountID]?.snapshot
+        for (index, window) in snapshot.windows.enumerated() {
+            guard let start = BurnUpChart.cycleStart(of: window) else { continue }
+            var checks = samples(accountID: snapshot.accountID, windowID: window.id, since: start)
+            // The store holds a repeated reading back until the next change, which may be this one.
+            if let last, let held = last.windows.first(where: { $0.id == window.id }) {
+                checks.append(WindowSample(accountID: last.accountID, windowID: held.id, timestamp: last.fetchedAt, usedPercent: held.usedPercent, resetsAt: held.resetsAt))
+            }
+            out.windows[index].startedAt = InPlaceReset.startedAt(of: window, samples: checks, checkedAt: snapshot.fetchedAt)
+        }
+        return out
     }
 
     /// Accounts whose last probe spent tokens or quota stay out, unless the binary of the CLI that ran it has changed.

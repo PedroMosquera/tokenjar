@@ -239,10 +239,13 @@ public struct UsageWindow: Codable, Hashable, Sendable, Identifiable {
     public var notStarted: Bool
     /// nil means a hard limit: at 100 % the provider stops serving.
     public var limitStyle: LimitStyle?
+    /// Set only when the provider cleared the use partway through and kept `resetsAt`; the window's length then
+    /// overstates how long the current use took.
+    public var startedAt: Date?
 
     public init(
         id: String, label: String, usedPercent: Double, windowMinutes: Int? = nil, resetsAt: Date? = nil, notStarted: Bool = false,
-        limitStyle: LimitStyle? = nil
+        limitStyle: LimitStyle? = nil, startedAt: Date? = nil
     ) {
         self.id = id
         self.label = label
@@ -251,6 +254,7 @@ public struct UsageWindow: Codable, Hashable, Sendable, Identifiable {
         self.resetsAt = resetsAt
         self.notStarted = notStarted
         self.limitStyle = limitStyle
+        self.startedAt = startedAt
     }
 
     public static let spendCapID = "spend-cap"
