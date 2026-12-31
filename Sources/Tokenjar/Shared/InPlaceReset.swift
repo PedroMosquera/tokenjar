@@ -26,6 +26,15 @@ enum InPlaceReset {
         return checks.indices.dropFirst().last { isClear(at: $0, in: checks) }.map { checks[$0 - 1].date }
     }
 
+    /// The start the previous check found, once use had come back without contradicting it. A relaunch loses the held
+    /// reading that confirmed it.
+    static func settledStart(of previous: UsageWindow, for window: UsageWindow, checkedAt: Date) -> Date? {
+        guard let start = previous.startedAt, start < checkedAt, previous.usedPercent > clearedPercent,
+              let before = previous.resetsAt, let now = window.resetsAt, abs(now.timeIntervalSince(before)) <= PercentWorth.resetTolerance
+        else { return nil }
+        return start
+    }
+
     /// Use back at its old level means the low readings were wrong, unless two of them agreed and there was time to use
     /// that much again.
     private static func isClear(at index: Int, in checks: [(date: Date, used: Double)]) -> Bool {

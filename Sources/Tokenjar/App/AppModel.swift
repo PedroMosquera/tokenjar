@@ -851,11 +851,13 @@ final class AppModel {
         for (index, window) in snapshot.windows.enumerated() {
             guard let start = BurnUpChart.cycleStart(of: window) else { continue }
             var checks = samples(accountID: snapshot.accountID, windowID: window.id, since: start)
+            var known: Date?
             // The store holds a repeated reading back until the next change, which may be this one.
             if let last, let held = last.windows.first(where: { $0.id == window.id }) {
                 checks.append(WindowSample(accountID: last.accountID, windowID: held.id, timestamp: last.fetchedAt, usedPercent: held.usedPercent, resetsAt: held.resetsAt))
+                known = InPlaceReset.settledStart(of: held, for: window, checkedAt: snapshot.fetchedAt)
             }
-            out.windows[index].startedAt = InPlaceReset.startedAt(of: window, samples: checks, checkedAt: snapshot.fetchedAt)
+            out.windows[index].startedAt = InPlaceReset.startedAt(of: window, samples: checks, checkedAt: snapshot.fetchedAt) ?? known
         }
         return out
     }

@@ -69,8 +69,11 @@ struct InPlaceResetTests {
         #expect(start([sample(1, 40), sample(3, 81), sample(3.1, 0), sample(3.2, 0)], used: 45, checked: 2) == nil)
     }
 
-    /// Runs one check per reading, `minutes` apart, against a Codex week with 4 days left at the first.
-    private func lastWindow(after readings: [(minutes: Double, used: Double)], clockOffset: TimeInterval = 0) async throws -> (window: UsageWindow, first: Date, now: Date) {
+    /// Runs one check per reading, `minutes` apart, against a Codex week with 4 days left at the first. The app quits
+    /// and opens again before the reading at `relaunchAt`.
+    private func lastWindow(
+        after readings: [(minutes: Double, used: Double)], clockOffset: TimeInterval = 0, relaunchAt: Int? = nil
+    ) async throws -> (window: UsageWindow, first: Date, now: Date) {
         let home = try ModelHome()
         defer { home.remove() }
         try home.makeDirectory(".codex")
@@ -81,9 +84,14 @@ struct InPlaceResetTests {
         let first = clock.now
         let reset = first.addingTimeInterval(4 * 86_400)
         nonisolated(unsafe) var answer = UsageSnapshot(accountID: "codex", provider: .codex, plan: nil, windows: [], fetchedAt: first, source: "test", notes: [])
-        let model = AppModel(paths: home.paths, fetcher: { _ in FakeFetcher(log: log) { _ in .success(answer) } }, clock: { clock.now })
-        model.loadState()
-        for reading in readings {
+        func launch() -> AppModel {
+            let model = AppModel(paths: home.paths, fetcher: { _ in FakeFetcher(log: log) { _ in .success(answer) } }, clock: { clock.now })
+            model.loadState()
+            return model
+        }
+        var model = launch()
+        for (index, reading) in readings.enumerated() {
+            if index == relaunchAt { model = launch() }
             clock.advance(reading.minutes * 60)
             answer.windows = [UsageWindow(id: "weekly", label: "Week", usedPercent: reading.used, windowMinutes: 10_080, resetsAt: reset)]
             answer.fetchedAt = clock.now
@@ -109,6 +117,20 @@ struct InPlaceResetTests {
     @Test func aFalseZeroBeforeSleepDoesNotConfirmItselfThroughTheStore() async throws {
         let offset = 3 * TestClock().now.timeIntervalSinceReferenceDate.ulp
         let last = try await lastWindow(after: [(0, 60), (10, 0), (480, 61)], clockOffset: offset)
+        #expect(last.window.startedAt == nil)
+    }
+
+    /// The second zero was only in memory, so after a relaunch the stored samples no longer confirm the clear.
+    @Test func aRelaunchKeepsTheClear() async throws {
+        let readings = [(0.0, 40.0), (10, 0), (10, 0), (1_420, 50), (10, 50), (10, 51)]
+        for count in 4...6 {
+            let last = try await lastWindow(after: Array(readings.prefix(count)), relaunchAt: 3)
+            #expect(last.window.startedAt == last.first)
+        }
+    }
+
+    @Test func aFalseZeroIsNotKeptFromTheCheckThatSawIt() async throws {
+        let last = try await lastWindow(after: [(0, 40), (10, 0), (10, 41), (10, 42)])
         #expect(last.window.startedAt == nil)
     }
 }
