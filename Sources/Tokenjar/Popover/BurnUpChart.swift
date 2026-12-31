@@ -44,7 +44,8 @@ struct BurnUpChart: View {
 
     static func cycleStart(of window: UsageWindow) -> Date? {
         guard let resetsAt = window.resetsAt, let minutes = window.windowMinutes, minutes > 0 else { return nil }
-        return resetsAt.addingTimeInterval(-Double(minutes) * 60)
+        let ownStart = resetsAt.addingTimeInterval(-Double(minutes) * 60)
+        return max(ownStart, window.startedAt ?? ownStart)
     }
 
     /// At least a tenth of the cycle and 1 % used: less draws a stub at the edge or a flat line on the floor, which
@@ -66,11 +67,10 @@ struct BurnUpChart: View {
     }
 
     /// Matched by their own reset time too, because a sample taken just before the previous reset can carry a
-    /// timestamp inside this cycle.
+    /// timestamp inside this cycle. One at `start` itself is the last before use was cleared (`UsageWindow.startedAt`).
     static func cycleSamples(_ samples: [WindowSample], start: Date, end: Date) -> [WindowSample] {
-        let halfCycle = end.timeIntervalSince(start) / 2
-        return samples.filter { sample in
-            sample.timestamp >= start && (sample.resetsAt.map { abs($0.timeIntervalSince(end)) < halfCycle } ?? true)
+        samples.filter { sample in
+            sample.timestamp > start && (sample.resetsAt.map { abs($0.timeIntervalSince(end)) <= PercentWorth.resetTolerance } ?? true)
         }
     }
 

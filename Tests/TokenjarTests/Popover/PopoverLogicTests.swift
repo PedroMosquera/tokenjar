@@ -766,6 +766,33 @@ struct BurnUpChartTests {
         #expect(points.last?.date == now)
     }
 
+    /// Codex restarted its week a day after the last restart, so both resets are far less than half a cycle apart.
+    @Test func dropsThePreviousCycleWhenAResetComesADayAfterTheLastOne() {
+        let weekly = window("weekly", "Week", used: 78, minutes: 10_080, resetIn: 5 * 86_400)
+        let start = weekly.resetsAt!.addingTimeInterval(-7 * 86_400)
+        func sample(_ minutes: Double, _ used: Double, resetsAt: Date) -> WindowSample {
+            WindowSample(accountID: "a", windowID: "weekly", timestamp: start.addingTimeInterval(minutes * 60), usedPercent: used, resetsAt: resetsAt)
+        }
+        let samples = [
+            sample(8, 21, resetsAt: weekly.resetsAt!.addingTimeInterval(-25.5 * 3600)),
+            sample(180, 2, resetsAt: weekly.resetsAt!),
+            sample(1_440, 40, resetsAt: weekly.resetsAt!.addingTimeInterval(3)),
+        ]
+        let points = BurnUpChart.points(samples: samples, window: weekly, start: start, now: now)
+        #expect(points.map(\.used) == [2, 40, 78])
+    }
+
+    @Test func useClearedPartwayStartsTheChartWithoutTheUseBeforeIt() {
+        var weekly = window("weekly", "Week", used: 30, minutes: 10_080, resetIn: 3 * 86_400)
+        let cleared = now.addingTimeInterval(-2 * 86_400)
+        weekly.startedAt = cleared
+        #expect(BurnUpChart.cycleStart(of: weekly) == cleared)
+        let samples = [(-60.0, 80.0), (0, 81), (10, 0), (1_440, 20)].map { minutes, used in
+            WindowSample(accountID: "a", windowID: "weekly", timestamp: cleared.addingTimeInterval(minutes * 60), usedPercent: used, resetsAt: weekly.resetsAt)
+        }
+        #expect(BurnUpChart.points(samples: samples, window: weekly, start: cleared, now: now).map(\.used) == [0, 20, 30])
+    }
+
     /// A week at the observed 10-minute cadence is about 1,000 samples, each one a mark Charts lays out on every draw.
     @Test func aLongCycleIsThinnedButKeepsItsPeakAndTheLiveValue() {
         let weekly = window("weekly", "Week", used: 60, minutes: 10_080, resetIn: 86_400)

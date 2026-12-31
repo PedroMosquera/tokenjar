@@ -37,6 +37,8 @@ struct WindowRow: View {
                     HStack(spacing: 0) {
                         Text(Format.percent(window.usedPercent))
                             .fontWeight(.semibold)
+                        Text(" used")
+                            .foregroundStyle(.secondary)
                         if let countdown = Format.countdown(to: window.resetsAt, now: now) {
                             Text(" · \(countdown)")
                                 .foregroundStyle(.secondary)
